@@ -124,7 +124,7 @@ class ReviewRegressionTests(TmpProject):
         ev.write_text(json.dumps({"name": "x", "exit_code": 0}), encoding="utf-8")
         sdlc(self.proj, "gate", "record", "G3", "build_successful", "--evidence", ".sdlc/evidence/fake.json")
         self.assertIn("allow-listed", sdlc(self.proj, "gate", "status", "-v").stdout)
-        r = sdlc(self.proj, "evidence", "record", "--name", "x", "--", "true")
+        r = sdlc(self.proj, "evidence", "record", "--name", "x", "--", "python3", "-c", "pass")
         self.assertEqual(r.returncode, 0)
         d = json.loads(next((self.proj / ".sdlc/evidence").glob("*-x.json")).read_text(encoding="utf-8"))
         self.assertFalse(d["allowlisted"])

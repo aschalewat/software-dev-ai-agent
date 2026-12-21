@@ -16,6 +16,9 @@
 | YAML checks NOT EXECUTED | PyYAML missing | `pip install pyyaml` (optional) |
 | Formatter not run | none installed | install ruff/prettier/google-java-format; hooks never install tools |
 | `python3` not found / scripts do not run (Windows) | no `python3` alias, no shebang support | run `python scripts/validate-framework` or `py -3 scripts/validate-framework`; make `python3` resolvable on PATH for hooks |
+| `python3` prints "Python was not found; run without arguments to install from the Microsoft Store" (Windows) | the Store `python3` alias stub shadows real Python | install Python 3.10+ from python.org, then disable the stub: Settings > Apps > Advanced app settings > App execution aliases > turn off `python.exe`/`python3.exe`; or create a `python3` shim on PATH. Hooks in `.claude/settings.json` call `python3`; `scripts/sdlc` evidence runs map `python`/`python3` to the running interpreter, but hooks cannot |
+| Many validation tests FAIL with `MISSING DEPENDENCY: PyYAML` | PyYAML not installed | `python -m pip install -r requirements-dev.txt` (`--allow-missing-deps` opts out and reports them NOT EXECUTED) |
+| `git init -b` unknown switch | Git older than 2.28 | not needed any more: tests no longer use `-b`; framework requires only basic Git |
 | Hook crashes | script error | run it by hand with sample JSON (see hooks guide); audit log has `hook_error` |
 
 Diagnostics: `python3 scripts/diagnostics` (no secrets printed). Rehearse safely: `SDLC_HOOKS_DRY_RUN=1`.

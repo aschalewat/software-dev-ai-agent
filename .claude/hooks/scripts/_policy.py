@@ -30,8 +30,8 @@ def _branch_protected(name: str) -> bool:
 
 def _current_branch(cwd: str | None) -> str | None:
     try:
-        out = subprocess.run(["git", "branch", "--show-current"], cwd=cwd or None, capture_output=True,
-                             text=True, timeout=3)
+        out = subprocess.run(["git", "symbolic-ref", "--short", "-q", "HEAD"], cwd=cwd or None,
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3)
         return out.stdout.strip() or None
     except Exception:
         return None

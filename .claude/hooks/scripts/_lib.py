@@ -254,13 +254,30 @@ def confined_file(root: Path, rel: str) -> Path | None:
     return p if p.is_file() else None
 
 
+def _resolve_python(argv):
+    """Map a leading `python`/`python3`/`py` to the running interpreter (sys.executable).
+    On Windows `python3` is often the Microsoft Store stub that only prints "Python was not found"."""
+    import shlex
+    aliases = ("python", "python3", "py")
+    if isinstance(argv, str):
+        m = re.match(r"\s*(python3?|py)(?=\s|$)", argv)
+        if not m:
+            return argv
+        exe = f'"{sys.executable}"' if os.name == "nt" else shlex.quote(sys.executable)
+        return exe + argv[m.end():]
+    if argv and argv[0] in aliases:
+        return [sys.executable, *argv[1:]]
+    return argv
+
+
 def run_evidence(root: Path, name: str, argv: list[str] | str, timeout: int = 300, shell: bool = False, allowlisted: bool = False) -> tuple[Path, dict]:
     """Run a command for real and store {command, exit_code, duration, output_tail} under .sdlc/evidence/.
     The stored file is what quality gates of kind 'command' check. Output is redacted."""
     import subprocess
     started = time.time()
     try:
-        r = subprocess.run(argv, cwd=str(root), capture_output=True, text=True, timeout=timeout, shell=shell)
+        r = subprocess.run(_resolve_python(argv), cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=timeout, shell=shell)
         code, out = r.returncode, (r.stdout or "") + (r.stderr or "")
     except subprocess.TimeoutExpired as exc:
         code, out = 124, f"TIMEOUT after {timeout}s\n" + str(exc.stdout or "")[-2000:]

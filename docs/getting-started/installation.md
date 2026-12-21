@@ -12,6 +12,7 @@
 ```bash
 git clone <repo-url> && cd software-dev-ai-agent
 python3 scripts/setup                 # creates .claude/settings.local.json and .env from templates (never overwrites)
+python -m pip install -r requirements-dev.txt   # PyYAML (required by validate-framework)
 python3 scripts/validate-framework    # expect: PASS
 python3 scripts/health-check
 claude                                # trust the folder when asked: project hooks/permissions apply only to trusted folders

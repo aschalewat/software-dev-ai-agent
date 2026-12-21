@@ -27,7 +27,8 @@ class BashGuardTests(TmpProject):
 
     @needs_git
     def test_bare_push_on_protected_current_branch_denied(self):
-        subprocess.run(["git", "init", "-q", "-b", "main", str(self.proj)], check=True)
+        subprocess.run(["git", "init", "-q", str(self.proj)], check=True)
+        subprocess.run(["git", "-C", str(self.proj), "symbolic-ref", "HEAD", "refs/heads/main"], check=True)
         self.assertEqual(self.verdict("git push"), "deny")
         subprocess.run(["git", "-C", str(self.proj), "checkout", "-q", "-b", "feature/x"], check=True)
         self.assertEqual(self.verdict("git push"), "ask")

@@ -13,7 +13,7 @@ except ImportError:  # pragma: no cover
     yaml = None
     HAVE_YAML = False
 
-needs_yaml = unittest.skipUnless(HAVE_YAML, "NOT EXECUTED: PyYAML not installed")
+needs_yaml = unittest.skipUnless(HAVE_YAML, "MISSING DEPENDENCY: PyYAML not installed (python -m pip install -r requirements-dev.txt)")
 needs_git = unittest.skipUnless(shutil.which("git"), "NOT EXECUTED: git not installed")
 
 
