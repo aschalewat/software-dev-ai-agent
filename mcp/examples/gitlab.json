@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "gitlab": {
+      "type": "http",
+      "url": "https://${GITLAB_HOST:-gitlab.com}/api/v4/mcp",
+      "headers": {
+        "Authorization": "Bearer ${GITLAB_PERSONAL_ACCESS_TOKEN}"
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+id: mulesoft
+name: MuleSoft integrations
+status: extension-point
+description: Mule 4 applications (Anypoint) — flows, DataWeave transformations, API-led connectivity.
+versions: {mule_runtime: "4.x", java: "17"}
+commands: {build: "mvn -B -q package -DskipTests", test: "mvn -B test"}
+stack: {testing: [MUnit], transformations: [DataWeave], api: [RAML or OpenAPI], governance: [API Manager policies]}
+conventions:
+  layering: "system / process / experience APIs; no business logic in experience layer"
+  config: "properties per environment, secrets via secure properties; never plain text"
+  errors: "global error handler, consistent error payloads, retry/until-successful with limits"
+rules: [api-design.md, testing.md, security.md]
+quality: {coverage_line_pct: 80}

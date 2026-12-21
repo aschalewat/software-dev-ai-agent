@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Print non-sensitive diagnostics for troubleshooting (no environment values, no secrets)."""
+import json, os, platform, shutil, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / ".claude" / "hooks" / "scripts"))
+import _lib as L  # noqa: E402
+
+
+def ver(cmd):
+    exe = shutil.which(cmd[0])
+    if not exe:
+        return "not installed"
+    try:
+        out = subprocess.run([exe] + cmd[1:], capture_output=True, text=True, timeout=10)
+        lines = [l for l in (out.stdout + out.stderr).splitlines() if l.strip() and not l.startswith("Picked up")]
+        return lines[0][:100] if lines else "installed"
+    except Exception as exc:
+        return f"error: {type(exc).__name__}"
+
+
+print("platform :", platform.platform())
+for name, cmd in (("python3", ["python3", "--version"]), ("git", ["git", "--version"]), ("claude", ["claude", "--version"]),
+                  ("node", ["node", "--version"]), ("java", ["java", "-version"]), ("mvn", ["mvn", "-v"]),
+                  ("docker", ["docker", "--version"]), ("jq", ["jq", "--version"])):
+    print(f"{name:<9}: {ver(cmd)}")
+try:
+    import yaml  # noqa: F401
+    print("PyYAML   : installed")
+except ImportError:
+    print("PyYAML   : missing (YAML-dependent validations report NOT EXECUTED)")
+print("hooks dry-run:", "ON" if L.dry_run() else "off", "| format:", os.environ.get("SDLC_HOOK_FORMAT", "default(1)"),
+      "| lint:", os.environ.get("SDLC_HOOK_LINT", "0"), "| test-on-stop:", os.environ.get("SDLC_HOOK_TEST_ON_STOP", "0"))
+print("settings files:")
+for p in (".claude/settings.json", ".claude/settings.local.json", ".mcp.json"):
+    print(f"  {p:<32}", "present" if (ROOT / p).exists() else "absent")
+print("hook smoke test (bash guard denies `rm -rf /`):", end=" ")
+r = subprocess.run([sys.executable, str(ROOT / ".claude/hooks/scripts/pretool_bash_guard.py")],
+                   input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}, "cwd": str(ROOT)}),
+                   capture_output=True, text=True, env={**os.environ, "SDLC_HOOKS_DRY_RUN": "0", "CLAUDE_PROJECT_DIR": "/nonexistent-diag"})
+print("OK" if '"deny"' in r.stdout else f"UNEXPECTED: {r.stdout[:120]!r} {r.stderr[:120]!r}")

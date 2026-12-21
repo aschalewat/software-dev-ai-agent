@@ -1,0 +1,11 @@
+# REST design checklist
+- [ ] Plural nouns, lowercase-hyphen paths, ≤2 nesting levels, no verbs (`POST /orders/{id}/cancellations` instead of `/cancelOrder`).
+- [ ] Correct methods/idempotency; `201`+`Location` on create; `204` on delete; `202` for async with status resource.
+- [ ] Error model `application/problem+json` with `type`, `title`, `status`, `detail`, `instance`, plus `code` and field `errors[]` for validation.
+- [ ] Pagination (cursor: `?limit=&cursor=`), max limit, stable sort, `Link`/`next` metadata.
+- [ ] Filtering/sorting whitelist; sparse fieldsets only when justified.
+- [ ] `Idempotency-Key` on non-idempotent POSTs that clients retry; `ETag`/`If-Match` for concurrent updates.
+- [ ] Security: OAuth2/OIDC scopes per operation; rate-limit headers (`RateLimit-*`, `Retry-After`).
+- [ ] Versioning policy and deprecation headers; additive-only changes within a version.
+- [ ] Dates ISO-8601 UTC, money as decimal string + currency, ids opaque strings/UUIDs, enums documented.
+- [ ] Every operation traces to a requirement ID and has examples.

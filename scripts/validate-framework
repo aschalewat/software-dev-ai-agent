@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Validate the framework itself. Exit 0 only if every executed mandatory check passes.
+
+Runs the unit tests under tests/ (agents, hooks, configuration, integration) and reports each as
+PASS / FAIL / NOT EXECUTED (a test skips itself when a required capability is unavailable, e.g. PyYAML or
+a live Claude Code session). NOT EXECUTED is never counted as a pass. `--strict` also fails on NOT EXECUTED.
+
+Usage: validate-framework [--only SUBSTRING] [--report FILE.md] [--json] [--strict] [-v]
+"""
+import argparse, json, sys, time, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Result(unittest.TextTestResult):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.rows = []
+
+    def _row(self, test, status, detail=""):
+        self.rows.append({"test": test.id(), "status": status, "detail": detail.strip()[:600]})
+
+    def addSuccess(self, test):
+        super().addSuccess(test); self._row(test, "PASS")
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err); self._row(test, "FAIL", self._exc_info_to_string(err, test).splitlines()[-1])
+
+    def addError(self, test, err):
+        super().addError(test, err); self._row(test, "FAIL", "ERROR: " + self._exc_info_to_string(err, test).splitlines()[-1])
+
+    def addSkip(self, test, reason):
+        super().addSkip(test, reason); self._row(test, "NOT EXECUTED", reason)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", help="run only test modules whose id contains this text (e.g. docs, hooks, agents)")
+    ap.add_argument("--report"); ap.add_argument("--json", action="store_true")
+    ap.add_argument("--strict", action="store_true"); ap.add_argument("-v", action="store_true")
+    a = ap.parse_args()
+    sys.path.insert(0, str(ROOT / "tests"))
+    suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern="test_*.py", top_level_dir=str(ROOT / "tests"))
+
+    def flat(s):
+        for t in s:
+            if isinstance(t, unittest.TestSuite):
+                yield from flat(t)
+            else:
+                yield t
+    tests = [t for t in flat(suite) if not a.only or a.only in t.id()]
+    selected = unittest.TestSuite(tests)
+    started = time.time()
+    runner = unittest.TextTestRunner(stream=open("/dev/null", "w"), resultclass=Result, verbosity=0)
+    res = runner.run(selected)
+    rows = res.rows
+    counts = {k: sum(1 for r in rows if r["status"] == k) for k in ("PASS", "FAIL", "NOT EXECUTED")}
+    ok = counts["FAIL"] == 0 and len(rows) > 0 and (not a.strict or counts["NOT EXECUTED"] == 0)
+    summary = {"total": len(rows), **counts, "duration_s": round(time.time() - started, 2), "result": "PASS" if ok else "FAIL"}
+    if a.json:
+        print(json.dumps({"summary": summary, "tests": rows}, indent=2))
+    else:
+        for r in rows:
+            if a.v or r["status"] != "PASS":
+                print(f"{r['status']:<13} {r['test']}" + (f"  — {r['detail']}" if r["detail"] else ""))
+        print(f"\nframework validation: {summary['result']} — {counts['PASS']} passed, {counts['FAIL']} failed, "
+              f"{counts['NOT EXECUTED']} not executed, {len(rows)} total in {summary['duration_s']}s")
+    if a.report:
+        lines = ["# Framework validation report", "", f"Result: **{summary['result']}** · total {len(rows)} · pass {counts['PASS']} · fail {counts['FAIL']} · not executed {counts['NOT EXECUTED']}", "",
+                 "| Status | Test | Detail |", "| - | - | - |"]
+        lines += [f"| {r['status']} | `{r['test']}` | {r['detail'].replace('|', '/')} |" for r in rows]
+        lines += ["", "NOT EXECUTED = capability unavailable in this environment (never counted as pass)."]
+        Path(a.report).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.report).write_text("\n".join(lines) + "\n")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

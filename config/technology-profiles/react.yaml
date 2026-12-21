@@ -1,0 +1,10 @@
+id: react
+name: React front end
+status: extension-point
+description: React + TypeScript SPA (Vite) with component and E2E tests.
+versions: {node: "22 LTS", react: "18+"}
+commands: {build: "npm run build", test: "npm test", lint: "npm run lint", e2e: "npx playwright test"}
+stack: {testing: [Vitest, React Testing Library, Playwright], accessibility: [axe-core]}
+rules: [coding-standards.md, testing.md, security.md]
+conventions: {security: "no dangerouslySetInnerHTML without sanitisation; tokens never in localStorage when avoidable"}
+quality: {coverage_line_pct: 80}

@@ -1,0 +1,33 @@
+# Personal / local configuration (never commit)
+.claude/settings.local.json
+CLAUDE.local.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+credentials*.json
+secrets/
+
+# Framework runtime state (generated per project; audit logs may contain paths)
+.sdlc/audit/
+.sdlc/evidence/
+.sdlc/state/changed-files.txt
+.sdlc/state/.locks/
+
+# Tooling noise
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+target/
+build/
+dist/
+.idea/
+.vscode/
+.DS_Store
+.claude/worktrees/

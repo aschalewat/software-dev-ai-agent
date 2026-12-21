@@ -1,0 +1,11 @@
+# Schema checklist
+- [ ] PK on every table (surrogate UUID/bigint identity unless a natural key is stable).
+- [ ] FK for every relationship; ON DELETE chosen deliberately (RESTRICT default; CASCADE only for true ownership).
+- [ ] NOT NULL by default; CHECK constraints for enums/ranges; UNIQUE for natural keys.
+- [ ] Money `numeric(19,4)`; timestamps `timestamptz` UTC; text with explicit length only when a rule exists.
+- [ ] `created_at`, `updated_at` (+ `version` for optimistic locking) where entities are mutable.
+- [ ] Index every FK and every documented filter/sort; composite index column order matches predicates; justify each.
+- [ ] No `SELECT *` views without need; naming `snake_case`; constraint names explicit (`pk_`, `fk_`, `uq_`, `ck_`, `idx_`).
+- [ ] PII columns classified; retention/archival rule; encryption requirement noted.
+- [ ] Migration: versioned, immutable, idempotent where possible, rollback/compensation documented, data backfill separate.
+- [ ] Backup/restore and RPO/RTO stated; partitioning only with volume evidence.

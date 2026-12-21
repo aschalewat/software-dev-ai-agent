@@ -1,0 +1,9 @@
+id: angular
+name: Angular front end
+status: extension-point
+description: Angular + TypeScript application with Karma/Jest and Playwright.
+versions: {node: "22 LTS", angular: "17+"}
+commands: {build: "npm run build", test: "npm test -- --watch=false", lint: "npm run lint", e2e: "npx playwright test"}
+stack: {testing: [Jest or Karma, Playwright]}
+rules: [coding-standards.md, testing.md, security.md]
+quality: {coverage_line_pct: 80}

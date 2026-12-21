@@ -1,0 +1,12 @@
+id: microservices
+name: Microservices (overlay)
+status: extension-point
+description: Overlay profile combined with a language profile. Adds service boundaries, contracts and resilience requirements.
+overlay: true
+conventions:
+  boundaries: "one bounded context per service; database per service; no shared database"
+  contracts: "consumer-driven contract tests (Pact) plus OpenAPI/AsyncAPI per service"
+  resilience: "timeouts, retries with jitter, circuit breakers, bulkheads, idempotent consumers"
+  observability: "trace propagation (W3C), RED metrics, correlation IDs"
+  delivery: "independent pipelines and versioning; backwards-compatible changes only"
+rules: [architecture.md, api-design.md, devops.md, security.md]

@@ -1,0 +1,11 @@
+id: event-driven
+name: Event-driven systems (overlay)
+status: extension-point
+description: Overlay for Kafka/RabbitMQ/SNS-SQS style systems.
+overlay: true
+conventions:
+  schemas: "AsyncAPI + schema registry (Avro/JSON Schema/Protobuf) with compatibility rules"
+  delivery: "at-least-once with idempotent consumers; outbox pattern for DB+event atomicity; dead-letter queues"
+  ordering: "partition keys documented; no cross-partition ordering assumptions"
+  testing: "contract tests for events, Testcontainers for brokers, replay tests"
+rules: [architecture.md, testing.md, logging.md]
