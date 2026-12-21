@@ -8,11 +8,11 @@ import _lib
 class SecurityConfigTests(unittest.TestCase):
     def test_security_configs_load_and_patterns_compile(self):
         for name in ("secret-patterns", "command-policy", "protected-paths"):
-            d = json.loads((ROOT / f"config/security/{name}.json").read_text())
+            d = json.loads((ROOT / f"config/security/{name}.json").read_text(encoding="utf-8"))
             self.assertEqual(d["version"], 1)
         for k in ("patterns", "deny", "ask"):
             for sect in ("secret-patterns", "command-policy"):
-                for item in json.loads((ROOT / f"config/security/{sect}.json").read_text()).get(k, []):
+                for item in json.loads((ROOT / f"config/security/{sect}.json").read_text(encoding="utf-8")).get(k, []):
                     re.compile(item["regex"])
                     self.assertTrue(item.get("id"))
 
@@ -51,15 +51,15 @@ class SecurityConfigTests(unittest.TestCase):
 
     def test_mcp_examples_have_no_inline_credentials(self):
         for f in (ROOT / "mcp/examples").glob("*.json"):
-            self.assertEqual(_lib.find_secrets(f.read_text()), [], f.name)
+            self.assertEqual(_lib.find_secrets(f.read_text(encoding="utf-8")), [], f.name)
 
     def test_no_wildcard_trust_settings(self):
-        text = (ROOT / ".claude/settings.json").read_text()
+        text = (ROOT / ".claude/settings.json").read_text(encoding="utf-8")
         for bad in ("enableAllProjectMcpServers", "bypassPermissions", "dangerously", "skipDangerous"):
             self.assertNotIn(bad, text)
 
     def test_policy_documents_every_destructive_class(self):
-        ids = {r["id"] for r in json.loads((ROOT / "config/security/command-policy.json").read_text())["deny"]}
+        ids = {r["id"] for r in json.loads((ROOT / "config/security/command-policy.json").read_text(encoding="utf-8"))["deny"]}
         for needed in ("rm-recursive-root", "git-force-push", "sql-drop", "pipe-to-shell", "read-secret-file", "sudo", "infra-destroy"):
             self.assertIn(needed, ids)
 

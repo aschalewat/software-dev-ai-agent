@@ -5,11 +5,11 @@ from _helpers import ROOT, TmpProject, sdlc
 class GateTests(TmpProject):
     def setUp(self):
         super().setUp(); self.init_sdlc()
-        cfg = json.loads((ROOT / "config/quality-gates/default.json").read_text())
+        cfg = json.loads((ROOT / "config/quality-gates/default.json").read_text(encoding="utf-8"))
         self.cfg = cfg
 
     def doc(self, name):
-        p = self.proj / "docs" / name; p.parent.mkdir(exist_ok=True); p.write_text("content"); return f"docs/{name}"
+        p = self.proj / "docs" / name; p.parent.mkdir(exist_ok=True); p.write_text("content", encoding="utf-8"); return f"docs/{name}"
 
     def passing_evidence(self, name="ok"):
         sdlc(self.proj, "evidence", "record", "--name", name, "--", "python3", "-m", "compileall", "-q", ".")
@@ -65,7 +65,7 @@ class GateTests(TmpProject):
 
     def test_threshold_is_configurable_per_project(self):
         p = self.proj / ".sdlc/gates/config.json"
-        c = json.loads(p.read_text()); c["thresholds"]["coverage_line_pct"] = 40; p.write_text(json.dumps(c))
+        c = json.loads(p.read_text(encoding="utf-8")); c["thresholds"]["coverage_line_pct"] = 40; p.write_text(json.dumps(c), encoding="utf-8")
         sdlc(self.proj, "gate", "record", "G4", "coverage_threshold_met", "--evidence", self.doc("cov.md"), "--value", "42")
         out = sdlc(self.proj, "gate", "status", "-v").stdout
         self.assertNotIn("coverage_threshold_met - ", out)
@@ -121,12 +121,12 @@ class ReviewRegressionTests(TmpProject):
 
     def test_command_evidence_must_come_from_allowlisted_recorded_run(self):
         ev = self.proj / ".sdlc/evidence/fake.json"
-        ev.write_text(json.dumps({"name": "x", "exit_code": 0}))
+        ev.write_text(json.dumps({"name": "x", "exit_code": 0}), encoding="utf-8")
         sdlc(self.proj, "gate", "record", "G3", "build_successful", "--evidence", ".sdlc/evidence/fake.json")
         self.assertIn("allow-listed", sdlc(self.proj, "gate", "status", "-v").stdout)
         r = sdlc(self.proj, "evidence", "record", "--name", "x", "--", "true")
         self.assertEqual(r.returncode, 0)
-        d = json.loads(next((self.proj / ".sdlc/evidence").glob("*-x.json")).read_text())
+        d = json.loads(next((self.proj / ".sdlc/evidence").glob("*-x.json")).read_text(encoding="utf-8"))
         self.assertFalse(d["allowlisted"])
 
     def test_evidence_runner_refuses_policy_denied_commands(self):
@@ -144,7 +144,7 @@ class ReviewRegressionTests(TmpProject):
         sdlc(self.proj, "task", "update", "T-001", "--status", "IN_PROGRESS")
         sdlc(self.proj, "task", "update", "T-001", "--status", "COMPLETED")
         self.assertEqual(sdlc(self.proj, "task", "update", "T-001", "--status", "COMPLETED").returncode, 2)
-        t = json.loads((self.proj / ".sdlc/tasks/T-001.json").read_text())
+        t = json.loads((self.proj / ".sdlc/tasks/T-001.json").read_text(encoding="utf-8"))
         self.assertEqual(len(t["history"]), 2)
 
     def test_concurrent_updates_keep_all_history(self):
@@ -156,5 +156,5 @@ class ReviewRegressionTests(TmpProject):
         procs = [subprocess.Popen([sys.executable, str(SDLC), "task", "update", "T-001", "--status", "BLOCKED", "--note", f"n{i}"],
                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for i in range(1)]
         [p.wait() for p in procs]
-        t = json.loads((self.proj / ".sdlc/tasks/T-001.json").read_text())
+        t = json.loads((self.proj / ".sdlc/tasks/T-001.json").read_text(encoding="utf-8"))
         self.assertEqual(t["status"], "BLOCKED")

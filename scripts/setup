@@ -46,6 +46,11 @@ def install_into(target: Path, dry: bool):
 
 
 def main():
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(); ap.add_argument("--install-into"); ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if a.install_into:

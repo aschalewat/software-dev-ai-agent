@@ -7,6 +7,7 @@ Design rules
 """
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import json
 import os
@@ -126,8 +127,47 @@ def audit(root: Path, event: str, **fields) -> None:
 
 
 # ------------------------------------------------------------------ I/O
+def utf8_stdio() -> None:
+    """Windows consoles/pipes default to a legacy code page; hook JSON and our output are UTF-8."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
+@contextlib.contextmanager
+def file_lock(path: Path):
+    """Exclusive advisory lock that works on POSIX (fcntl) and Windows (msvcrt)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+b") as fh:
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.05)
+        else:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                import msvcrt
+                fh.seek(0)
+                try:
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+
+
 def read_input() -> tuple[dict, bool]:
     """Parse hook JSON from stdin. Returns (data, ok)."""
+    utf8_stdio()
     try:
         raw = sys.stdin.read()
         data = json.loads(raw) if raw.strip() else {}

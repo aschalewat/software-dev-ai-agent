@@ -30,7 +30,7 @@ def run_hook(script, payload, project, env=None, raw=None, hooks_dir=HOOKS):
         e.pop(k, None)
     e.update(env or {})
     args = [sys.executable, str(Path(hooks_dir) / script)]
-    r = subprocess.run(args, input=raw if raw is not None else json.dumps(payload), capture_output=True, text=True, env=e, timeout=60)
+    r = subprocess.run(args, input=raw if raw is not None else json.dumps(payload), capture_output=True, text=True, encoding="utf-8", errors="replace", env=e, timeout=60)
     out = None
     if r.stdout.strip().startswith("{"):
         try:
@@ -43,7 +43,7 @@ def run_hook(script, payload, project, env=None, raw=None, hooks_dir=HOOKS):
 def run_scoped(script, payload, project, scope_args, env=None):
     e = {**os.environ, "CLAUDE_PROJECT_DIR": str(project), "SDLC_HOOKS_DRY_RUN": "0", **(env or {})}
     r = subprocess.run([sys.executable, str(HOOKS / script), *scope_args], input=json.dumps(payload),
-                       capture_output=True, text=True, env=e, timeout=30)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=e, timeout=30)
     out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else None
     return r.returncode, r.stdout, r.stderr, out
 
@@ -54,7 +54,7 @@ def decision(out):
 
 def sdlc(project, *args, env=None):
     e = {**os.environ, "SDLC_ROOT": str(project), "CLAUDE_PROJECT_DIR": str(project), **(env or {})}
-    return subprocess.run([sys.executable, str(SDLC), *args], capture_output=True, text=True, env=e, timeout=120)
+    return subprocess.run([sys.executable, str(SDLC), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=e, timeout=120)
 
 
 class TmpProject(unittest.TestCase):
@@ -66,7 +66,7 @@ class TmpProject(unittest.TestCase):
 
     def audit_text(self):
         p = self.proj / ".sdlc" / "audit" / "audit.jsonl"
-        return p.read_text() if p.exists() else ""
+        return p.read_text(encoding="utf-8") if p.exists() else ""
 
     def init_sdlc(self):
         r = sdlc(self.proj, "init", "--project", "t", "--profile", "java-enterprise")

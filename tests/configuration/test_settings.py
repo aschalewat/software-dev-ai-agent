@@ -13,7 +13,7 @@ RULE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\(.+\))?$")
 
 
 def load():
-    return json.loads((ROOT / ".claude" / "settings.json").read_text())
+    return json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
 
 
 class SettingsTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class SettingsTests(unittest.TestCase):
         self.assertIsInstance(load(), dict)
 
     def test_example_local_settings_valid_and_has_no_secrets(self):
-        d = json.loads((ROOT / ".claude" / "settings.local.json.example").read_text())
+        d = json.loads((ROOT / ".claude" / "settings.local.json.example").read_text(encoding="utf-8"))
         self.assertIsInstance(d, dict)
 
     def test_permission_rules_well_formed(self):
@@ -71,10 +71,10 @@ class SettingsTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / ".claude" / "hooks" / "scripts"))
         import _lib
         for f in (".claude/settings.json", ".claude/settings.local.json.example", ".env.example"):
-            self.assertEqual(_lib.find_secrets((ROOT / f).read_text()), [], f)
+            self.assertEqual(_lib.find_secrets((ROOT / f).read_text(encoding="utf-8")), [], f)
 
     def test_local_settings_and_env_are_gitignored(self):
-        gi = (ROOT / ".gitignore").read_text()
+        gi = (ROOT / ".gitignore").read_text(encoding="utf-8")
         for needle in (".claude/settings.local.json", ".env", "!.env.example"):
             self.assertIn(needle, gi)
 

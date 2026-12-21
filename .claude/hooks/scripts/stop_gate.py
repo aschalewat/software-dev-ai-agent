@@ -73,7 +73,7 @@ def main() -> int:
             path, rec = L.run_evidence(root, "tests-on-stop", cmd, timeout=timeout, shell=True, allowlisted=True)
             L.audit(root, "tests_on_stop", exit_code=rec["exit_code"], evidence=str(path.relative_to(root)))
             if rec["exit_code"] == 0:
-                marker.write_text("")
+                marker.write_text("", encoding="utf-8")
             else:
                 return block(f"The project test command failed (exit {rec['exit_code']}). Fix the failures "
                              f"(never skip or weaken tests). Evidence: {path.relative_to(root)}\n" + rec["output_tail"][-1200:],

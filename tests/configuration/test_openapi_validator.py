@@ -10,8 +10,8 @@ GOOD = {"openapi": "3.1.0", "info": {"title": "t", "version": "1"},
 
 def run(doc):
     with tempfile.TemporaryDirectory() as d:
-        p = Path(d) / "o.json"; p.write_text(json.dumps(doc))
-        return subprocess.run([sys.executable, str(V), str(p)], capture_output=True, text=True)
+        p = Path(d) / "o.json"; p.write_text(json.dumps(doc), encoding="utf-8")
+        return subprocess.run([sys.executable, str(V), str(p)], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 class OpenApiValidatorTests(unittest.TestCase):

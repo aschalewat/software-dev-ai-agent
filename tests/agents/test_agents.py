@@ -88,7 +88,7 @@ class AgentTests(unittest.TestCase):
                 self.assertIn(token, body, f"{a} lacks {token}")
 
     def test_statuses_defined(self):
-        text = (ROOT / ".claude" / "rules" / "agent-protocol.md").read_text()
+        text = (ROOT / ".claude" / "rules" / "agent-protocol.md").read_text(encoding="utf-8")
         for s in ("NOT_STARTED", "IN_PROGRESS", "BLOCKED", "COMPLETED", "FAILED", "REQUIRES_APPROVAL"):
             self.assertIn(s, text)
         for f in ("TASK_ID", "PROJECT_ID", "OBJECTIVE", "INPUT_CONTEXT", "EXPECTED_DELIVERABLES", "DEPENDENCIES",

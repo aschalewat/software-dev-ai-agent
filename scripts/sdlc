@@ -7,7 +7,6 @@ Exit codes: 0 ok, 1 failure/gate failed, 2 usage, 3 dependency not satisfied, 4 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -77,7 +76,7 @@ def cmd_init(a):
     # Keep audit and evidence out of version control, keep tasks/gates reviewable.
     gi = s / ".gitignore"
     if not gi.exists():
-        gi.write_text("audit/\nevidence/\nstate/changed-files.txt\nstate/last-session.json\n")
+        gi.write_text("audit/\nevidence/\nstate/changed-files.txt\nstate/last-session.json\n", encoding="utf-8")
     L.audit(root, "sdlc_init", project=a.project, profile=a.profile)
     print(f"initialised {s} (project={a.project}, profile={a.profile})")
 
@@ -136,9 +135,7 @@ def cmd_task(a):
     proj = L.load_json(L.sdlc_dir(root) / "state" / "project.json", {})
     if a.action == "create":
         lock = L.sdlc_dir(root) / "state" / ".locks"
-        lock.mkdir(parents=True, exist_ok=True)
-        with open(lock / "ledger.lock", "w") as lf:
-            fcntl.flock(lf, fcntl.LOCK_EX)
+        with L.file_lock(lock / "ledger.lock"):
             ids = [int(p.stem.split("-")[1]) for p in tdir.glob("T-*.json")]
             tid = f"T-{(max(ids) + 1 if ids else 1):03d}"
             deps = split(a.depends)
@@ -194,9 +191,7 @@ def cmd_task(a):
             if missing:
                 die(f"cannot complete {t['task_id']}: deliverables missing or outside the project: {', '.join(missing)}", 4)
         lock = L.sdlc_dir(root) / "state" / ".locks"
-        lock.mkdir(parents=True, exist_ok=True)
-        with open(lock / "ledger.lock", "w") as lf:
-            fcntl.flock(lf, fcntl.LOCK_EX)
+        with L.file_lock(lock / "ledger.lock"):
             t = L.load_json(task_path(root, t["task_id"]), t)  # re-read under the lock
             t["deliverables"] = merged
             t["status"] = new
@@ -387,6 +382,7 @@ def cmd_report(a):
 
 
 def main():
+    L.utf8_stdio()
     ap = argparse.ArgumentParser(prog="sdlc", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("init"); p.add_argument("--project", required=True); p.add_argument("--profile", default="java-enterprise"); p.set_defaults(f=cmd_init)

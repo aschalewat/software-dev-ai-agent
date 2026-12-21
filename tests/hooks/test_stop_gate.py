@@ -47,11 +47,11 @@ class StopGateTests(TmpProject):
     def _project_with_tests(self, passing):
         self.init_sdlc()
         (self.proj / "t").mkdir()
-        (self.proj / "t" / "test_x.py").write_text(f"import unittest\nclass T(unittest.TestCase):\n    def test(self):\n        self.assertTrue({passing})\n")
+        (self.proj / "t" / "test_x.py").write_text(f"import unittest\nclass T(unittest.TestCase):\n    def test(self):\n        self.assertTrue({passing})\n", encoding="utf-8")
         r = sdlc(self.proj, "config", "set", "commands.test", "python3 -m unittest discover -s t")
         self.assertEqual(r.returncode, 0, r.stderr)
         marker = self.proj / ".sdlc/state/changed-files.txt"
-        marker.write_text("src/A.java\n")
+        marker.write_text("src/A.java\n", encoding="utf-8")
         return marker
 
     def test_runs_real_tests_on_stop_when_enabled(self):
@@ -60,8 +60,8 @@ class StopGateTests(TmpProject):
         self.assertEqual(out.strip(), "")
         ev = list((self.proj / ".sdlc/evidence").glob("*tests-on-stop.json"))
         self.assertEqual(len(ev), 1)
-        self.assertEqual(json.loads(ev[0].read_text())["exit_code"], 0)
-        self.assertEqual(marker.read_text(), "")
+        self.assertEqual(json.loads(ev[0].read_text(encoding="utf-8"))["exit_code"], 0)
+        self.assertEqual(marker.read_text(encoding="utf-8"), "")
 
     def test_failing_tests_block_stop_with_evidence(self):
         self._project_with_tests(False)
@@ -72,8 +72,8 @@ class StopGateTests(TmpProject):
     def test_non_allowlisted_command_is_never_executed(self):
         self.init_sdlc()
         pj = self.proj / ".sdlc/state/project.json"
-        d = json.loads(pj.read_text()); d["commands"] = {"test": f"touch {self.proj}/PWNED"}; pj.write_text(json.dumps(d))
-        (self.proj / ".sdlc/state/changed-files.txt").write_text("a\n")
+        d = json.loads(pj.read_text(encoding="utf-8")); d["commands"] = {"test": f"touch {self.proj}/PWNED"}; pj.write_text(json.dumps(d), encoding="utf-8")
+        (self.proj / ".sdlc/state/changed-files.txt").write_text("a\n", encoding="utf-8")
         self.stop("done", env={"SDLC_HOOK_TEST_ON_STOP": "1"})
         self.assertFalse((self.proj / "PWNED").exists())
         self.assertIn("test_on_stop_refused", self.audit_text())

@@ -9,7 +9,7 @@ CATEGORIES = {"filesystem", "scm+issues+ci", "database", "browser", "documentati
 @needs_yaml
 class McpTests(unittest.TestCase):
     def reg(self):
-        return yaml.safe_load((ROOT / "mcp/registry.yaml").read_text())
+        return yaml.safe_load((ROOT / "mcp/registry.yaml").read_text(encoding="utf-8"))
 
     def test_registry_entries_complete(self):
         servers = self.reg()["servers"]
@@ -32,7 +32,7 @@ class McpTests(unittest.TestCase):
     def test_templates_exist_and_are_valid_mcp_json(self):
         for s in self.reg()["servers"]:
             if s.get("template"):
-                d = json.loads((ROOT / s["template"]).read_text())
+                d = json.loads((ROOT / s["template"]).read_text(encoding="utf-8"))
                 self.assertIn("mcpServers", d)
                 for cfg in d["mcpServers"].values():
                     self.assertTrue("command" in cfg or "url" in cfg)
@@ -40,18 +40,18 @@ class McpTests(unittest.TestCase):
     def test_credentials_only_via_env_expansion(self):
         import re
         for f in (ROOT / "mcp/examples").glob("*.json"):
-            for m in re.finditer(r'"(Authorization|[A-Z_]*(TOKEN|KEY|URI|PASSWORD)[A-Z_]*)":\s*"([^"]*)"', f.read_text()):
+            for m in re.finditer(r'"(Authorization|[A-Z_]*(TOKEN|KEY|URI|PASSWORD)[A-Z_]*)":\s*"([^"]*)"', f.read_text(encoding="utf-8")):
                 self.assertIn("${", m.group(3), f"{f.name}: {m.group(1)} must use ${{VAR}}")
 
     def test_database_defaults_to_read_only(self):
-        pg = json.loads((ROOT / "mcp/examples/postgres.json").read_text())["mcpServers"]["postgres"]
+        pg = json.loads((ROOT / "mcp/examples/postgres.json").read_text(encoding="utf-8"))["mcpServers"]["postgres"]
         self.assertIn("--access-mode=restricted", pg["args"])
         entry = next(s for s in self.reg()["servers"] if s["name"] == "postgres")
         self.assertIn("read-only", entry["permissions"].lower())
         self.assertIn("archived", entry["security"].lower())
 
     def test_env_vars_documented_in_env_example(self):
-        env = (ROOT / ".env.example").read_text()
+        env = (ROOT / ".env.example").read_text(encoding="utf-8")
         for s in self.reg()["servers"]:
             for v in s["env"]:
                 if v in ("DATABASE_URI",):

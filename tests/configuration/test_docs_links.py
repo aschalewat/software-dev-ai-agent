@@ -45,22 +45,22 @@ class DocsTests(unittest.TestCase):
             self.assertEqual(text.count("```") % 2, 0, f"unbalanced code fence in {p.relative_to(ROOT)}")
 
     def test_changelog_and_license(self):
-        self.assertIn("Unreleased", (ROOT / "CHANGELOG.md").read_text())
-        self.assertIn("MIT", (ROOT / "LICENSE").read_text())
+        self.assertIn("Unreleased", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertIn("MIT", (ROOT / "LICENSE").read_text(encoding="utf-8"))
 
     def test_claude_md_is_concise(self):
-        self.assertLess(len((ROOT / "CLAUDE.md").read_text().splitlines()), 100)
+        self.assertLess(len((ROOT / "CLAUDE.md").read_text(encoding="utf-8").splitlines()), 100)
 
     def test_every_agent_and_skill_is_documented(self):
-        agents_doc = (ROOT / "docs/agents/agents-guide.md").read_text() if (ROOT / "docs/agents/agents-guide.md").exists() else ""
+        agents_doc = (ROOT / "docs/agents/agents-guide.md").read_text(encoding="utf-8") if (ROOT / "docs/agents/agents-guide.md").exists() else ""
         for p in (ROOT / ".claude/agents").glob("*.md"):
             self.assertIn(p.stem, agents_doc, f"{p.stem} not in agents guide")
-        skills_doc = (ROOT / "docs/skills/skills-and-commands.md").read_text() if (ROOT / "docs/skills/skills-and-commands.md").exists() else ""
+        skills_doc = (ROOT / "docs/skills/skills-and-commands.md").read_text(encoding="utf-8") if (ROOT / "docs/skills/skills-and-commands.md").exists() else ""
         for p in (ROOT / ".claude/skills").iterdir():
             self.assertIn(f"`{p.name}`", skills_doc, f"{p.name} not in skills guide")
 
     def test_every_hook_script_is_documented(self):
-        doc = (ROOT / "docs/hooks/hooks-guide.md").read_text() if (ROOT / "docs/hooks/hooks-guide.md").exists() else ""
+        doc = (ROOT / "docs/hooks/hooks-guide.md").read_text(encoding="utf-8") if (ROOT / "docs/hooks/hooks-guide.md").exists() else ""
         for p in (ROOT / ".claude/hooks/scripts").glob("*.py"):
             if not p.name.startswith("_"):
                 self.assertIn(p.name, doc, p.name)

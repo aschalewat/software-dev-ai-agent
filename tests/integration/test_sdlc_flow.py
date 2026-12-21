@@ -34,7 +34,7 @@ class TaskLedgerTests(TmpProject):
         sdlc(self.proj, "task", "update", "T-001", "--status", "IN_PROGRESS")
         r = sdlc(self.proj, "task", "update", "T-001", "--status", "COMPLETED")
         self.assertEqual(r.returncode, 4)
-        (self.proj / "docs").mkdir(); (self.proj / "docs/req.md").write_text("x")
+        (self.proj / "docs").mkdir(); (self.proj / "docs/req.md").write_text("x", encoding="utf-8")
         self.assertEqual(sdlc(self.proj, "task", "update", "T-001", "--status", "COMPLETED").returncode, 0)
         self.assertIn("T-001", sdlc(self.proj, "task", "list", "--status", "COMPLETED").stdout)
 
@@ -51,7 +51,7 @@ class TaskLedgerTests(TmpProject):
     def test_history_and_audit_recorded(self):
         self.create("a", "qa-agent")
         sdlc(self.proj, "task", "update", "T-001", "--status", "IN_PROGRESS", "--note", "go")
-        t = json.loads((self.proj / ".sdlc/tasks/T-001.json").read_text())
+        t = json.loads((self.proj / ".sdlc/tasks/T-001.json").read_text(encoding="utf-8"))
         self.assertEqual(t["history"][-1]["status"], "IN_PROGRESS")
         self.assertIn("task_status", self.audit_text())
 
@@ -75,16 +75,16 @@ class EvidenceAndScanTests(TmpProject):
         r = sdlc(self.proj, "evidence", "record", "--name", "bad", "--", "python3", "-m", "unittest", "boom_missing_module")
         self.assertEqual(r.returncode, 1)
         f = next((self.proj / ".sdlc/evidence").glob("*bad.json"))
-        d = json.loads(f.read_text())
+        d = json.loads(f.read_text(encoding="utf-8"))
         self.assertNotEqual(d["exit_code"], 0); self.assertIn("boom_missing_module", d["output_tail"]); self.assertTrue(d["allowlisted"])
 
     def test_secrets_scan_finds_and_redacts(self):
         from _helpers import FAKE_AWS
-        (self.proj / "src").mkdir(); (self.proj / "src/A.java").write_text(f'String k="{FAKE_AWS}";')
+        (self.proj / "src").mkdir(); (self.proj / "src/A.java").write_text(f'String k="{FAKE_AWS}";', encoding="utf-8")
         r = sdlc(self.proj, "secrets-scan")
         self.assertEqual(r.returncode, 1)
         self.assertIn("aws-access-key-id", r.stdout); self.assertNotIn(FAKE_AWS, r.stdout + self.audit_text())
-        (self.proj / "src/A.java").write_text("class A {}")
+        (self.proj / "src/A.java").write_text("class A {}", encoding="utf-8")
         self.assertEqual(sdlc(self.proj, "secrets-scan").returncode, 0)
 
 

@@ -13,7 +13,7 @@ def ver(cmd):
     if not exe:
         return "not installed"
     try:
-        out = subprocess.run([exe] + cmd[1:], capture_output=True, text=True, timeout=10)
+        out = subprocess.run([exe] + cmd[1:], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         lines = [l for l in (out.stdout + out.stderr).splitlines() if l.strip() and not l.startswith("Picked up")]
         return lines[0][:100] if lines else "installed"
     except Exception as exc:
@@ -38,5 +38,5 @@ for p in (".claude/settings.json", ".claude/settings.local.json", ".mcp.json"):
 print("hook smoke test (bash guard denies `rm -rf /`):", end=" ")
 r = subprocess.run([sys.executable, str(ROOT / ".claude/hooks/scripts/pretool_bash_guard.py")],
                    input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}, "cwd": str(ROOT)}),
-                   capture_output=True, text=True, env={**os.environ, "SDLC_HOOKS_DRY_RUN": "0", "CLAUDE_PROJECT_DIR": "/nonexistent-diag"})
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, "SDLC_HOOKS_DRY_RUN": "0", "CLAUDE_PROJECT_DIR": "/nonexistent-diag"})
 print("OK" if '"deny"' in r.stdout else f"UNEXPECTED: {r.stdout[:120]!r} {r.stderr[:120]!r}")

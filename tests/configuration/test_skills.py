@@ -64,7 +64,7 @@ class SkillTests(unittest.TestCase):
     def test_bundled_scripts_run(self):
         import subprocess, sys
         r = subprocess.run([sys.executable, str(SKILLS / "project-discovery/scripts/discover.py"), "--root", str(ROOT / "templates")],
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         import json
         self.assertIn("languages", json.loads(r.stdout))
@@ -72,7 +72,7 @@ class SkillTests(unittest.TestCase):
     def test_example_pipelines_parse(self):
         import yaml
         for f in (SKILLS / "cicd-generation" / "references").glob("*.example"):
-            self.assertIsInstance(yaml.safe_load(f.read_text()), dict, f.name)
+            self.assertIsInstance(yaml.safe_load(f.read_text(encoding="utf-8")), dict, f.name)
 
 
 class SkillsNoYaml(unittest.TestCase):
