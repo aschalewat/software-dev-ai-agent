@@ -13,7 +13,7 @@
 9. **MCP integrations are untested** (no credentials/network). Registry entries marked `unverified` need confirmation. No custom MCP server exists.
 10. **Agent teams** (experimental) are documented but not configured or tested.
 11. **Managed (enterprise) settings** are guidance only.
-12. **`scripts/sdlc` uses `fcntl`** (POSIX); Windows needs WSL or a small port. Hooks assume `python3` on PATH.
+12. **Windows is not tested natively.** The code avoids POSIX-only APIs (no `/dev/null`; `fcntl` on POSIX and `msvcrt` on Windows; explicit UTF-8 I/O), but the suite was only run on Linux (including a forced non-UTF-8 locale). Hooks assume `python3` on PATH; on Windows run scripts as `python scripts/<name>` or `py -3 scripts/<name>`.
 13. **Parallel worktree isolation** relies on Claude Code's `isolation: worktree`; merge of parallel results is a human/orchestrator task.
 14. **Audit log is local**; no external monitoring connector is shipped (the format is ready for one).
 15. **No automated OpenAPI semantic validation** beyond the bundled structural validator; use Spectral/Redocly where available.
