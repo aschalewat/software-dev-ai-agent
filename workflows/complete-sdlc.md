@@ -45,27 +45,29 @@ sequenceDiagram
     O->>D: documentation
     O->>OPS: pipeline, deployment, rollback
     O->>Q: verification
-    O->>H: release recommendation; human approves G7
+    O->>H: release recommendation, human approves G7
     O->>H: final report
 ```
 
 ## Phases
-| # | Phase | Agent(s) | Skill(s) | Output | Gate |
-| - | - | - | - | - | - |
-| 1 | Discovery | orchestrator | `project-discovery` | `docs/reports/project-discovery.md`, commands in `.sdlc/state/project.json` | — |
-| 2 | Requirements | `business-analyst` | `requirements-analysis`, `create-user-stories` | `docs/requirements/*` | G1 |
-| 3 | Architecture | `solution-architect`, then `database-architect` ∥ `api-architect` | `architecture-design`, `database-design`, `generate-erd`, `api-design`, `generate-openapi` | `docs/architecture`, `docs/adr`, `docs/database`, `docs/api` | — |
-| 4 | Design review | `code-review-agent`, `security-engineer` | `code-review`, `security-audit` | `docs/reviews/design-review.md`, threat model | G2 |
-| 5 | Implementation planning | orchestrator | `implementation-planning` | task graph in `.sdlc/tasks/` | — |
-| 6 | Development | `software-developer` (per module) | `software-development` | code + unit tests | G3 |
-| 7 | Testing | `testing-agent` | `unit-test-generation`, `integration-test-generation`, `api-testing` | tests, evidence in `.sdlc/evidence/` | G4 |
-| 8 | Independent review | `code-review-agent` ∥ `security-engineer` ∥ `performance-engineer` | `code-review`, `security-audit`, `dependency-audit`, `performance-review` | reports | G5, G6 |
-| 9 | Remediation | `software-developer`, then repeat 7–8 | `bug-remediation` | fixes + regression tests | re-check G3–G6 |
-| 10 | Documentation | `documentation-agent` | `documentation-generation` | README, docs, release notes | — |
-| 11 | Release readiness | `qa-agent`, `devops-engineer` | `release-readiness`, `docker-build`, `cicd-generation` | QA report, pipeline, rollback plan | G7 (human) |
-| 12 | Final report | orchestrator | `production-readiness` | `docs/reports/final-report-<date>.md` | all |
+
+| #   | Phase                   | Agent(s)                                                           | Skill(s)                                                                                   | Output                                                                      | Gate           |
+| --- | ----------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | -------------- |
+| 1   | Discovery               | orchestrator                                                       | `project-discovery`                                                                        | `docs/reports/project-discovery.md`, commands in `.sdlc/state/project.json` | —              |
+| 2   | Requirements            | `business-analyst`                                                 | `requirements-analysis`, `create-user-stories`                                             | `docs/requirements/*`                                                       | G1             |
+| 3   | Architecture            | `solution-architect`, then `database-architect` ∥ `api-architect`  | `architecture-design`, `database-design`, `generate-erd`, `api-design`, `generate-openapi` | `docs/architecture`, `docs/adr`, `docs/database`, `docs/api`                | —              |
+| 4   | Design review           | `code-review-agent`, `security-engineer`                           | `code-review`, `security-audit`                                                            | `docs/reviews/design-review.md`, threat model                               | G2             |
+| 5   | Implementation planning | orchestrator                                                       | `implementation-planning`                                                                  | task graph in `.sdlc/tasks/`                                                | —              |
+| 6   | Development             | `software-developer` (per module)                                  | `software-development`                                                                     | code + unit tests                                                           | G3             |
+| 7   | Testing                 | `testing-agent`                                                    | `unit-test-generation`, `integration-test-generation`, `api-testing`                       | tests, evidence in `.sdlc/evidence/`                                        | G4             |
+| 8   | Independent review      | `code-review-agent` ∥ `security-engineer` ∥ `performance-engineer` | `code-review`, `security-audit`, `dependency-audit`, `performance-review`                  | reports                                                                     | G5, G6         |
+| 9   | Remediation             | `software-developer`, then repeat 7–8                              | `bug-remediation`                                                                          | fixes + regression tests                                                    | re-check G3–G6 |
+| 10  | Documentation           | `documentation-agent`                                              | `documentation-generation`                                                                 | README, docs, release notes                                                 | —              |
+| 11  | Release readiness       | `qa-agent`, `devops-engineer`                                      | `release-readiness`, `docker-build`, `cicd-generation`                                     | QA report, pipeline, rollback plan                                          | G7 (human)     |
+| 12  | Final report            | orchestrator                                                       | `production-readiness`                                                                     | `docs/reports/final-report-<date>.md`                                       | all            |
 
 ## Rules
+
 - Parallel only when dependencies are satisfied and write sets are disjoint; otherwise serialise or isolate with worktrees.
 - The orchestrator verifies every deliverable before `COMPLETED` (`scripts/sdlc task update` refuses missing deliverables).
 - A failed mandatory gate blocks progress; `scripts/sdlc gate check` exits non-zero. Human approval for G7 only.
