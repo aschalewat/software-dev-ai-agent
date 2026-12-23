@@ -1,0 +1,9 @@
+id: python
+name: Python
+status: extension-point
+description: Python 3.11+ services/libraries (FastAPI/Django/Flask) with pytest.
+versions: {python: "3.12"}
+commands: {build: "python3 -m build", test: "python3 -m pytest", lint: "ruff check .", format: "ruff format --check .", dependency_audit: "pip-audit"}
+stack: {frameworks: [FastAPI, Django, Flask], testing: [pytest, pytest-cov, Testcontainers-python], typing: [mypy]}
+rules: [coding-standards.md, testing.md, dependency-management.md, security.md]
+quality: {coverage_line_pct: 80}

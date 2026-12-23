@@ -1,0 +1,9 @@
+id: nodejs
+name: Node.js service
+status: extension-point
+description: Express/Fastify/NestJS REST service on Node.js with PostgreSQL or MongoDB.
+versions: {node: "22 LTS"}
+commands: {build: "npm run build", test: "npm test", integration_test: "npm run test:integration", lint: "npm run lint", dependency_audit: "npm audit --json"}
+stack: {frameworks: [Express, Fastify, NestJS], testing: [Jest, Supertest, Testcontainers], api: [OpenAPI 3.1]}
+rules: [coding-standards.md, api-design.md, testing.md, security.md]
+quality: {coverage_line_pct: 80}

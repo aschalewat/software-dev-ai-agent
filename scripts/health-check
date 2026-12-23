@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Runtime health check of an installed framework (and, if present, the .sdlc state). Exit 1 on any FAIL.
+
+Usage: health-check [--mcp] [--project DIR]
+"""
+import argparse, json, os, shutil, stat, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / ".claude" / "hooks" / "scripts"))
+import _lib as L  # noqa: E402
+
+results = []
+
+
+def rec(status, name, detail=""):
+    results.append((status, name, detail))
+
+
+def main():
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(); ap.add_argument("--mcp", action="store_true"); ap.add_argument("--project", default=str(ROOT))
+    a = ap.parse_args()
+    proj = Path(a.project).resolve()
+    rec("OK" if sys.version_info >= (3, 9) else "FAIL", "python >= 3.9", sys.version.split()[0])
+    rec("OK" if shutil.which("git") else "FAIL", "git installed")
+    claude = shutil.which("claude")
+    if claude:
+        try:
+            v = subprocess.run([claude, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10).stdout.strip()
+        except Exception:
+            v = "unknown"
+        rec("OK", "claude CLI", v)
+    else:
+        rec("WARN", "claude CLI", "not on PATH (framework files are still valid)")
+    sp = proj / ".claude" / "settings.json"
+    settings = L.load_json(sp)
+    if settings is None:
+        rec("FAIL", "settings.json valid JSON", str(sp))
+    else:
+        rec("OK", "settings.json valid JSON")
+        missing = []
+        for ev, groups in (settings.get("hooks") or {}).items():
+            for g in groups:
+                for h in g.get("hooks", []):
+                    for arg in h.get("args", []):
+                        p = arg.replace("${CLAUDE_PROJECT_DIR}", str(proj))
+                        if p.endswith(".py") and not Path(p).is_file():
+                            missing.append(p)
+        rec("FAIL" if missing else "OK", "hook scripts exist", ", ".join(missing))
+        deny = (settings.get("permissions") or {}).get("deny", [])
+        rec("OK" if any(".env" in d for d in deny) else "FAIL", "secrets deny rules present")
+    for name in ("agents", "skills", "rules"):
+        n = len(list((proj / ".claude" / name).rglob("*.md"))) if (proj / ".claude" / name).is_dir() else 0
+        rec("OK" if n else "FAIL", f".claude/{name}", f"{n} markdown files")
+    for k in ("secret-patterns.json", "command-policy.json", "protected-paths.json"):
+        ok = bool(L.load_json(ROOT / "config" / "security" / k))
+        rec("OK" if ok else "FAIL", f"config/security/{k}")
+    if (proj / ".sdlc" / "state" / "project.json").is_file():
+        tasks = L.load_tasks(proj)
+        stale = [t["task_id"] for t in tasks if t["status"] == "IN_PROGRESS"]
+        rec("WARN" if stale else "OK", "ledger: tasks IN_PROGRESS", ",".join(stale))
+        import _gates
+        ev = _gates.evaluate(proj)
+        rec("OK" if ev["production_ready"] else "WARN", "gates", ", ".join(f"{g['id']}={g['status']}" for g in ev["gates"]))
+        rec("OK" if (proj / ".sdlc" / "audit" / "audit.jsonl").is_file() else "WARN", "audit log present")
+    else:
+        rec("WARN", ".sdlc state", "not initialised (run scripts/sdlc init)")
+    if a.mcp:
+        cfg = L.load_json(proj / ".mcp.json")
+        if not cfg:
+            rec("WARN", ".mcp.json", "no MCP servers configured (optional)")
+        else:
+            text = json.dumps(cfg)
+            import re
+            for var in sorted(set(re.findall(r"\$\{([A-Z0-9_]+)(?::-[^}]*)?\}", text))):
+                rec("OK" if os.environ.get(var) else "WARN", f"MCP env var {var}", "set" if os.environ.get(var) else "not set")
+            rec("FAIL" if L.find_secrets(text) else "OK", ".mcp.json contains no secrets")
+    w = max(len(n) for _, n, _ in results)
+    for s, n, d in results:
+        print(f"{s:<5} {n:<{w}}  {d}")
+    fails = sum(1 for s, _, _ in results if s == "FAIL")
+    print(f"\nhealth: {'FAIL' if fails else 'OK'} ({fails} failed, {sum(1 for s,_,_ in results if s=='WARN')} warnings)")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

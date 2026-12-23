@@ -1,0 +1,9 @@
+id: javascript-typescript
+name: JavaScript / TypeScript
+status: extension-point
+description: Generic TypeScript library or service using npm; refine per project.
+versions: {node: "22 LTS", typescript: "5.x"}
+commands: {build: "npm run build", test: "npm test", lint: "npm run lint", format: "npx prettier --check .", dependency_audit: "npm audit --json"}
+stack: {testing: [Vitest or Jest], lint: [ESLint], format: [Prettier]}
+rules: [coding-standards.md, testing.md, dependency-management.md]
+quality: {coverage_line_pct: 80}

@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "description": "Deterministic Bash command policy used by pretool_bash_guard.py. 'deny' blocks, 'ask' escalates to the human. Regexes are matched (re.search, case-insensitive) against each command string.",
+  "deny": [
+    {
+      "id": "rm-recursive-root",
+      "regex": "\\brm\\b(?=[^|;&]*(\\s-[a-zA-Z]*[rR]|\\s--recursive))[^|;&]*\\s[\\\"']?(/[\\w.\\-]*/?|~/?|\\$\\{?HOME\\}?/?|\\.\\.?/?|\\.git/?|\\*|[^\\s\\\"']*\\.\\./[^\\s\\\"']*)[\\\"']?(\\s|$)",
+      "reason": "Recursive delete of a root-level, home, parent, current directory or .git"
+    },
+    {
+      "id": "git-force-push",
+      "regex": "\\bgit\\s+push\\b.*(\\s--force(-with-lease)?\\b|\\s-[a-zA-Z]*f[a-zA-Z]*(\\s|$)|\\s--mirror\\b|\\s--delete\\b|\\s\\+[\\w/.\\-]+)",
+      "reason": "Force/mirror/delete push rewrites shared history"
+    },
+    {
+      "id": "git-destructive-local",
+      "regex": "\\bgit\\s+(reset\\s+--hard|clean\\s+-[a-zA-Z]*f|checkout\\s+--\\s+\\.|restore\\s+\\.)",
+      "reason": "Discards uncommitted work"
+    },
+    {
+      "id": "sql-drop",
+      "regex": "\\bdrop\\s+(database|schema|table)\\b",
+      "reason": "Destructive DDL requires explicit human execution"
+    },
+    {
+      "id": "sql-truncate",
+      "regex": "\\btruncate\\s+(table\\s+)?\\w",
+      "reason": "Destructive DML requires explicit human execution"
+    },
+    {
+      "id": "sql-delete-without-where",
+      "regex": "\\bdelete\\s+from\\s+[\\w.\"`]+\\s*(;|$|\"|')",
+      "reason": "DELETE without WHERE"
+    },
+    {
+      "id": "db-drop-cli",
+      "regex": "\\b(dropdb|dropuser|mongosh?.*dropDatabase|redis-cli.*\\bflush(all|db)\\b)",
+      "reason": "Database deletion"
+    },
+    {
+      "id": "pipe-to-shell",
+      "regex": "(\\b(curl|wget)\\b[^|;]*\\|\\s*(sudo\\s+)?(env\\s+)?(/\\S*/)?(ba|z|da)?sh\\b|\\b(curl|wget)\\b[^|;]*\\|\\s*(sudo\\s+)?(env\\s+)?(/\\S*/)?(python3?|perl|node|ruby)\\b|<\\(\\s*(curl|wget)|\\$\\(\\s*(curl|wget)|\\beval\\s+[\\\"']?\\$\\(\\s*(curl|wget))",
+      "reason": "Remote code execution via pipe/process substitution to an interpreter"
+    },
+    {
+      "id": "disk-destruction",
+      "regex": "(\\bmkfs\\b|\\bdd\\s+[^|;]*of=/dev/|>\\s*/dev/sd|:\\(\\)\\s*\\{)",
+      "reason": "Disk-destructive or fork-bomb pattern"
+    },
+    {
+      "id": "chmod-world-writable",
+      "regex": "\\bchmod\\s+(-R\\s+)?[0-7]?777\\b",
+      "reason": "World-writable permissions"
+    },
+    {
+      "id": "sudo",
+      "regex": "(^|[;&|]\\s*)([A-Za-z_]+=\\S+\\s+|env\\s+)*sudo\\b",
+      "reason": "Privilege escalation is not allowed"
+    },
+    {
+      "id": "infra-destroy",
+      "regex": "\\b(terraform|tofu)\\s+destroy\\b|\\bkubectl\\s+delete\\b|\\bdocker\\s+system\\s+prune\\b|\\bhelm\\s+uninstall\\b",
+      "reason": "Infrastructure destruction"
+    },
+    {
+      "id": "read-secret-file",
+      "regex": "(^|[\\s\\\"'=/<>(])(\\.env(?!\\.[\\w-]*(example|template))(\\.[\\w-]+)?|[\\w./\\-]*id_rsa\\S*|[\\w./\\-]*id_ed25519\\S*|\\S*\\.(pem|p12|pfx)|(\\S*/)?secrets/\\S*|\\S*\\.ssh/\\S*|\\S*\\.aws/\\S*|\\S*\\.netrc|\\S*\\.npmrc|/proc/self/environ)(?=$|[\\s\\\"';|&)])",
+      "reason": "Any access to secret/credential files from the shell (use the platform secret store; edit templates instead)"
+    },
+    {
+      "id": "print-secret-env",
+      "regex": "\\b(echo|printf)\\b[^|;&]*\\$\\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL)[A-Za-z_]*\\}?",
+      "reason": "Printing secret environment variables"
+    },
+    {
+      "id": "dump-env",
+      "regex": "(^|[;&|]\\s*)(printenv|env|export\\s+-p|set)\\s*($|[;&|])|\\bprintenv\\s+\\w*(TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL)",
+      "reason": "Dumping the environment / secret variables"
+    },
+    {
+      "id": "find-delete-root",
+      "regex": "\\bfind\\s+(/|~|\\$HOME)(\\s|/).*(-delete|-exec\\s+rm)",
+      "reason": "Mass delete from a root/home directory"
+    },
+    {
+      "id": "protect-sdlc-state",
+      "regex": "(>>?|\\btee\\b|\\bsed\\s+-i|\\bcp\\b|\\bmv\\b|\\brm\\b|\\bdd\\b)[^;&|]*\\.sdlc/(gates|evidence|tasks|state|audit)",
+      "reason": "Ledger, gate, evidence and audit state may only be changed through scripts/sdlc"
+    }
+  ],
+  "ask": [
+    {
+      "id": "gate-human-action",
+      "regex": "scripts/sdlc\\s+gate\\s+(approve|waive)\\b",
+      "reason": "Release approval / waivers are human-only decisions"
+    },
+    {
+      "id": "git-push",
+      "regex": "\\bgit\\s+push\\b",
+      "reason": "Pushing publishes code; confirm branch and remote"
+    },
+    {
+      "id": "git-merge-rebase",
+      "regex": "\\bgit\\s+(merge|rebase|cherry-pick|tag)\\b",
+      "reason": "History-changing operation"
+    },
+    {
+      "id": "gh-write",
+      "regex": "\\bgh\\s+(pr\\s+(merge|close)|release|repo\\s+(delete|edit)|workflow\\s+run)\\b",
+      "reason": "GitHub write operation"
+    },
+    {
+      "id": "publish-artifacts",
+      "regex": "\\b(npm\\s+publish|docker\\s+push|twine\\s+upload|mvn\\b[^|;]*\\bdeploy\\b|gradle\\b[^|;]*\\bpublish\\b|cargo\\s+publish)",
+      "reason": "Publishing artifacts"
+    },
+    {
+      "id": "infra-apply",
+      "regex": "\\b(terraform|tofu)\\s+apply\\b|\\bkubectl\\s+(apply|rollout|scale|patch|exec)\\b|\\bhelm\\s+(install|upgrade|rollback)\\b|\\baz\\s+deployment\\b|\\baws\\s+[a-z0-9-]+\\s+(delete|terminate|update|create)",
+      "reason": "Infrastructure change"
+    },
+    {
+      "id": "production-target",
+      "regex": "\\b(deploy|release|migrate|rollout|apply)\\b[^|;]*\\b(prod|production|prd)\\b",
+      "reason": "Operation targets production"
+    },
+    {
+      "id": "db-client",
+      "regex": "\\b(psql|mysql|mariadb|sqlcmd|mongosh|redis-cli|sqlite3)\\b",
+      "reason": "Direct database access (read-only unless approved)"
+    },
+    {
+      "id": "sql-write",
+      "regex": "\\b(insert\\s+into|update\\s+\\w+\\s+set|alter\\s+table|create\\s+(table|index|database)|grant\\s|revoke\\s)",
+      "reason": "Schema or data modification"
+    },
+    {
+      "id": "install-packages",
+      "regex": "\\b(npm\\s+(install|i)\\s+(-g|--global)|pip3?\\s+install|gem\\s+install|go\\s+install|cargo\\s+install|apt(-get)?\\s+install)",
+      "reason": "Installing software from the network"
+    },
+    {
+      "id": "config-tamper",
+      "regex": "(>>?|\\btee\\b|\\bsed\\s+-i|\\bmv\\b|\\bcp\\b|\\brm\\b)[^;&|]*\\.claude/(settings|hooks|agents)",
+      "reason": "Modifying framework security configuration via shell"
+    },
+    {
+      "id": "git-discard",
+      "regex": "\\bgit\\s+(checkout\\s+(--\\s|\\.)|restore\\b|branch\\s+-D\\b|stash\\s+(drop|clear)\\b)",
+      "reason": "Discards work or deletes a branch"
+    }
+  ]
+}

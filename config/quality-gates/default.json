@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "description": "Default quality gates. Copied to .sdlc/gates/config.json by `scripts/sdlc init`; tune thresholds per project there. evidence kinds: file (path must exist), command (JSON from `sdlc evidence record` with exit_code 0), value (numeric compared with a threshold), human (only `sdlc gate approve`).",
+  "thresholds": {
+    "coverage_line_pct": 80,
+    "max_open_critical": 0,
+    "max_open_high_unaccepted": 0
+  },
+  "gates": [
+    {"id": "G1", "name": "Requirements", "mandatory": true, "criteria": [
+      {"id": "requirements_documented", "description": "Business and functional/non-functional requirements documented", "kind": "file"},
+      {"id": "acceptance_criteria_defined", "description": "Every requirement has testable acceptance criteria", "kind": "file"},
+      {"id": "ambiguities_resolved", "description": "Open questions answered or documented as accepted assumptions", "kind": "file"}
+    ]},
+    {"id": "G2", "name": "Architecture", "mandatory": true, "criteria": [
+      {"id": "architecture_documented", "description": "Solution, database and API designs documented", "kind": "file"},
+      {"id": "adrs_created", "description": "ADRs exist for each significant decision", "kind": "file"},
+      {"id": "design_reviewed", "description": "Independent design review report exists", "kind": "file"}
+    ]},
+    {"id": "G3", "name": "Implementation", "mandatory": true, "criteria": [
+      {"id": "build_successful", "description": "Project build executed successfully", "kind": "command"},
+      {"id": "coding_standards_followed", "description": "Lint/format/static-analysis evidence or review confirming standards", "kind": "file"},
+      {"id": "no_unresolved_critical_defects", "description": "No open critical implementation defects", "kind": "file"}
+    ]},
+    {"id": "G4", "name": "Testing", "mandatory": true, "criteria": [
+      {"id": "required_tests_executed", "description": "Mandatory test suites were actually executed", "kind": "command"},
+      {"id": "no_failing_mandatory_tests", "description": "Final run of mandatory tests passed", "kind": "command"},
+      {"id": "coverage_threshold_met", "description": "Measured line coverage meets thresholds.coverage_line_pct", "kind": "value", "threshold": "coverage_line_pct"},
+      {"id": "test_evidence_recorded", "description": "Test reports stored with the evidence", "kind": "file"}
+    ]},
+    {"id": "G5", "name": "Security", "mandatory": true, "criteria": [
+      {"id": "no_unresolved_critical_security_findings", "description": "No open CRITICAL security findings", "kind": "file"},
+      {"id": "high_risk_findings_assessed", "description": "Every HIGH finding fixed or explicitly accepted by a human", "kind": "file", "waivable": true},
+      {"id": "secrets_scan_completed", "description": "Secrets scan executed", "kind": "command"}
+    ]},
+    {"id": "G6", "name": "Code review", "mandatory": true, "criteria": [
+      {"id": "independent_review_completed", "description": "Independent review report exists", "kind": "file"},
+      {"id": "critical_findings_resolved", "description": "All CRITICAL review findings resolved", "kind": "file"},
+      {"id": "high_findings_resolved_or_accepted", "description": "HIGH findings resolved or formally accepted", "kind": "file", "waivable": true}
+    ]},
+    {"id": "G7", "name": "Release", "mandatory": true, "criteria": [
+      {"id": "documentation_complete", "description": "Required documentation complete", "kind": "file"},
+      {"id": "deployment_config_validated", "description": "Deployment configuration validated", "kind": "command"},
+      {"id": "rollback_plan_documented", "description": "Rollback plan documented", "kind": "file"},
+      {"id": "human_release_approval", "description": "Human release approval obtained", "kind": "human"}
+    ]}
+  ]
+}

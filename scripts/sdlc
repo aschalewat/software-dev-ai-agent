@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+"""sdlc - task ledger, quality gates, evidence and execution report for the multi-agent framework.
+
+State lives in <project>/.sdlc/ (override with SDLC_ROOT). Standard library only.
+Exit codes: 0 ok, 1 failure/gate failed, 2 usage, 3 dependency not satisfied, 4 deliverables missing.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / ".claude" / "hooks" / "scripts"))
+import _lib as L  # noqa: E402
+import _gates as G  # noqa: E402
+import _policy as P  # noqa: E402
+
+TRANSITIONS = {
+    "NOT_STARTED": {"IN_PROGRESS", "BLOCKED", "FAILED"},
+    "IN_PROGRESS": {"COMPLETED", "FAILED", "BLOCKED", "REQUIRES_APPROVAL"},
+    "BLOCKED": {"IN_PROGRESS", "FAILED"},
+    "REQUIRES_APPROVAL": {"IN_PROGRESS", "FAILED"},
+    "FAILED": {"NOT_STARTED"},
+    "COMPLETED": set(),
+}
+
+
+def root_dir() -> Path:
+    env = os.environ.get("SDLC_ROOT") or os.environ.get("CLAUDE_PROJECT_DIR")
+    if env:
+        return Path(env).resolve()
+    cur = Path.cwd().resolve()
+    for p in [cur, *cur.parents]:
+        if (p / ".sdlc").is_dir():
+            return p
+    return cur
+
+
+def now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def die(msg: str, code: int = 1):
+    print(f"sdlc: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def require_init(root: Path):
+    if not L.sdlc_active(root):
+        die("not initialised; run `scripts/sdlc init --project <id> --profile <id>`", 2)
+
+
+# ------------------------------------------------------------------ init/config
+def cmd_init(a):
+    root = root_dir()
+    s = L.sdlc_dir(root)
+    for d in ("state", "tasks", "gates", "evidence", "audit"):
+        (s / d).mkdir(parents=True, exist_ok=True)
+    pj = s / "state" / "project.json"
+    proj = L.load_json(pj, {}) or {}
+    proj.update({"project_id": a.project, "profile": a.profile, "commands": proj.get("commands", {}),
+                 "initialised": proj.get("initialised", now())})
+    prof = L.FRAMEWORK_ROOT / "config" / "technology-profiles" / f"{a.profile}.yaml"
+    if not prof.is_file():
+        print(f"warning: technology profile '{a.profile}' not found in config/technology-profiles/", file=sys.stderr)
+    L.write_json(pj, proj)
+    gc = s / "gates" / "config.json"
+    if not gc.exists():
+        shutil.copy(L.FRAMEWORK_ROOT / "config" / "quality-gates" / "default.json", gc)
+    # Keep audit and evidence out of version control, keep tasks/gates reviewable.
+    gi = s / ".gitignore"
+    if not gi.exists():
+        gi.write_text("audit/\nevidence/\nstate/changed-files.txt\nstate/last-session.json\n", encoding="utf-8")
+    L.audit(root, "sdlc_init", project=a.project, profile=a.profile)
+    print(f"initialised {s} (project={a.project}, profile={a.profile})")
+
+
+def cmd_config(a):
+    root = root_dir()
+    require_init(root)
+    pj = L.sdlc_dir(root) / "state" / "project.json"
+    proj = L.load_json(pj, {})
+    if a.action == "get":
+        cur = proj
+        for k in a.key.split("."):
+            cur = cur.get(k) if isinstance(cur, dict) else None
+        print("" if cur is None else (json.dumps(cur) if not isinstance(cur, str) else cur))
+        return
+    if a.key.startswith("commands."):
+        if not P.ALLOWED_RUNNER.match(a.value) or P.evaluate_command(a.value):
+            die(f"command not allowed for automatic execution: {a.value!r} (allowed runners: mvn, gradle, npm, pytest, go, ...)", 2)
+    cur = proj
+    parts = a.key.split(".")
+    for k in parts[:-1]:
+        cur = cur.setdefault(k, {})
+    cur[parts[-1]] = a.value
+    L.write_json(pj, proj)
+    L.audit(root, "config_set", key=a.key)
+    print(f"{a.key} set")
+
+
+# ---------------------------------------------------------------------- tasks
+def task_path(root: Path, tid: str) -> Path:
+    return L.sdlc_dir(root) / "tasks" / f"{tid}.json"
+
+
+def deliverable_ok(root: Path, rel: str) -> bool:
+    if os.path.isabs(rel) or ".." in Path(rel).parts:
+        return False
+    p = (root / rel).resolve()
+    try:
+        p.relative_to(root.resolve())
+    except ValueError:
+        return False
+    return p.is_file() or (p.is_dir() and any(p.iterdir()))
+
+
+TID = re.compile(r"^T-\d{3,}$")
+
+
+def split(v: str | None) -> list[str]:
+    return [x.strip() for x in re.split(r"[;,]", v) if x.strip()] if v else []
+
+
+def cmd_task(a):
+    root = root_dir()
+    require_init(root)
+    tdir = L.sdlc_dir(root) / "tasks"
+    proj = L.load_json(L.sdlc_dir(root) / "state" / "project.json", {})
+    if a.action == "create":
+        lock = L.sdlc_dir(root) / "state" / ".locks"
+        with L.file_lock(lock / "ledger.lock"):
+            ids = [int(p.stem.split("-")[1]) for p in tdir.glob("T-*.json")]
+            tid = f"T-{(max(ids) + 1 if ids else 1):03d}"
+            deps = split(a.depends)
+            for d in deps:
+                if not TID.match(d) or not task_path(root, d).exists():
+                    die(f"dependency {d} does not exist", 2)
+            bad = [x for x in split(a.deliverables) if os.path.isabs(x) or ".." in Path(x).parts]
+            if bad:
+                die(f"deliverables must be project-relative paths without '..': {', '.join(bad)}", 2)
+            task = {"task_id": tid, "project_id": proj["project_id"], "title": a.title, "agent": a.agent,
+                    "objective": a.objective or a.title, "input_context": split(a.input), "deliverables": split(a.deliverables),
+                    "dependencies": deps, "constraints": split(a.constraints), "acceptance_criteria": split(a.acceptance),
+                    "required_tools": split(a.tools), "status": "NOT_STARTED", "created": now(), "history": []}
+            L.write_json(task_path(root, tid), task)
+        L.audit(root, "task_created", task_id=tid, agent=a.agent, title=a.title)
+        print(tid)
+        return
+    tasks = {t["task_id"]: t for t in L.load_tasks(root)}
+    if a.action == "list":
+        for t in tasks.values():
+            if a.status and t["status"] != a.status:
+                continue
+            deps = ",".join(t["dependencies"]) or "-"
+            print(f"{t['task_id']}  {t['status']:<18} {t['agent']:<28} deps={deps:<12} {t['title']}")
+        return
+    if a.action == "ready":
+        for t in tasks.values():
+            if t["status"] == "NOT_STARTED" and all(tasks.get(d, {}).get("status") == "COMPLETED" for d in t["dependencies"]):
+                print(f"{t['task_id']}  {t['agent']}  {t['title']}")
+        return
+    if not a.task_id or not TID.match(a.task_id) or a.task_id not in tasks:
+        die(f"unknown task {a.task_id}", 2)
+    t = tasks[a.task_id]
+    if a.action == "show":
+        print(json.dumps(t, indent=2))
+        return
+    if a.action == "update":
+        new = a.status
+        if new not in L.STATUSES:
+            die(f"invalid status {new}; one of {', '.join(L.STATUSES)}", 2)
+        if new == t["status"] and new in ("COMPLETED", "NOT_STARTED"):
+            die(f"{t['task_id']} is already {new}", 2)
+        if new != t["status"] and new not in TRANSITIONS[t["status"]]:
+            die(f"illegal transition {t['status']} -> {new}", 2)
+        if new == "IN_PROGRESS":
+            pending = [d for d in t["dependencies"] if tasks.get(d, {}).get("status") != "COMPLETED"]
+            if pending:
+                die(f"dependencies not COMPLETED: {', '.join(pending)}", 3)
+        extra = split(a.deliverables)
+        merged = sorted(set(t["deliverables"]) | set(extra))
+        if new == "COMPLETED":
+            missing = [d for d in merged if not deliverable_ok(root, d)]
+            if missing:
+                die(f"cannot complete {t['task_id']}: deliverables missing or outside the project: {', '.join(missing)}", 4)
+        lock = L.sdlc_dir(root) / "state" / ".locks"
+        with L.file_lock(lock / "ledger.lock"):
+            t = L.load_json(task_path(root, t["task_id"]), t)  # re-read under the lock
+            t["deliverables"] = merged
+            t["status"] = new
+            t["history"].append({"at": now(), "status": new, "note": a.note})
+            L.write_json(task_path(root, t["task_id"]), t)
+        L.audit(root, "task_status", task_id=t["task_id"], agent=t["agent"], status=new, note=a.note)
+        print(f"{t['task_id']} -> {new}")
+
+
+# ---------------------------------------------------------------------- gates
+def cmd_gate(a):
+    root = root_dir()
+    require_init(root)
+    if a.action == "record":
+        cfg = G.gate_config(root)
+        gate = next((g for g in cfg["gates"] if g["id"] == a.gate), None)
+        crit = next((c for c in (gate or {}).get("criteria", []) if c["id"] == a.criterion), None)
+        if not crit:
+            die(f"unknown gate/criterion {a.gate}/{a.criterion}", 2)
+        if crit["kind"] == "human":
+            die("this criterion can only be set with `gate approve` by a human", 2)
+        status, note = a.status, a.note
+        if a.status == "pass" and crit["kind"] == "value":
+            thr = cfg["thresholds"].get(crit["threshold"])
+            if a.value is None:
+                die("--value required for this criterion", 2)
+            if float(a.value) < float(thr):
+                status, note = "fail", f"value {a.value} below threshold {thr}"
+        if a.status == "pass" and not a.evidence:
+            die("--evidence is required to record a pass", 2)
+        G.record(root, a.gate, a.criterion, status, evidence=a.evidence, value=a.value, note=note)
+        L.audit(root, "gate_record", gate=a.gate, criterion=a.criterion, status=status)
+        print(f"{a.gate}/{a.criterion}: {status}")
+        return
+    if a.action in ("approve", "waive"):
+        who = a.by or os.environ.get("USER", "unknown")
+        if a.action == "approve":
+            G.record(root, "G7", "human_release_approval", "pass", note=a.note, approved_by=who)
+            L.audit(root, "gate_human_approval", by=who)
+            print(f"G7/human_release_approval approved by {who}")
+        else:
+            cfg = G.gate_config(root)
+            crit = next((c for g in cfg["gates"] if g["id"] == a.gate for c in g["criteria"] if c["id"] == a.criterion), None)
+            if not crit or not crit.get("waivable"):
+                die("criterion is not waivable", 2)
+            if not a.note:
+                die("--note (rationale) is required for a waiver", 2)
+            G.record(root, a.gate, a.criterion, "waived", note=a.note, waived_by=who)
+            L.audit(root, "gate_waiver", gate=a.gate, criterion=a.criterion, by=who)
+            print(f"{a.gate}/{a.criterion} waived by {who}")
+        return
+    ev = G.evaluate(root)
+    gates = ev["gates"]
+    if a.action == "check":
+        if a.gate:
+            gates = [g for g in gates if g["id"] == a.gate]
+        elif a.through:
+            idx = [g["id"] for g in gates].index(a.through)
+            gates = gates[: idx + 1]
+    for g in gates:
+        print(f"{g['id']} {g['name']:<15} {g['status']}{'' if g['mandatory'] else ' (advisory)'}")
+        if a.verbose or g["status"] != "PASS":
+            for c in g["criteria"]:
+                if c["status"] not in ("PASS",) or a.verbose:
+                    print(f"    {c['status']:<8} {c['id']}" + (f" - {c['reason']}" if c["reason"] else ""))
+    if a.action == "status":
+        print("PRODUCTION_READY" if ev["production_ready"] else "NOT_PRODUCTION_READY")
+        return
+    failed = [g for g in gates if g["mandatory"] and g["status"] != "PASS"]
+    if failed:
+        print(f"GATE CHECK FAILED: {', '.join(g['id'] for g in failed)}")
+        sys.exit(1)
+    print("GATE CHECK PASSED")
+
+
+# ------------------------------------------------------------ evidence & scans
+def cmd_evidence(a):
+    root = root_dir()
+    require_init(root)
+    cmd = a.command
+    if not cmd:
+        die("usage: sdlc evidence record --name N -- <command...>", 2)
+    cmdline = " ".join(cmd)
+    verdict = P.evaluate_command(cmdline)
+    if verdict and verdict[0] == "deny":
+        die(f"command refused by policy [{verdict[1]}]: {verdict[2]}", 2)
+    path, rec = L.run_evidence(root, a.name, cmd, timeout=a.timeout, allowlisted=bool(P.ALLOWED_RUNNER.match(cmdline)))
+    L.audit(root, "evidence", name=a.name, exit_code=rec["exit_code"], file=str(path.relative_to(root)))
+    print(rec["output_tail"][-2000:])
+    print(f"\nevidence: {path.relative_to(root)} (exit_code={rec['exit_code']})")
+    sys.exit(0 if rec["exit_code"] == 0 else 1)
+
+
+SKIP_DIRS = {".git", "node_modules", "target", "build", "dist", ".venv", "__pycache__", ".sdlc"}
+
+
+def cmd_secrets_scan(a):
+    root = root_dir()
+    require_init(root)
+    paths = [Path(p) for p in a.paths] or [root]
+    findings, scanned = [], 0
+    for base in paths:
+        files = [base] if base.is_file() else (p for p in base.rglob("*") if p.is_file())
+        for f in files:
+            if any(part in SKIP_DIRS for part in f.parts) or f.stat().st_size > 1_000_000:
+                continue
+            if f.name == ".env.example" or f.suffix in (".png", ".jpg", ".gif", ".jar", ".class", ".zip", ".pdf"):
+                continue
+            try:
+                text = f.read_text(encoding="utf-8", errors="strict")
+            except (UnicodeDecodeError, OSError):
+                continue
+            scanned += 1
+            for hit in L.find_secrets(text):
+                findings.append({"file": L.rel_path(root, str(f)), "pattern": hit})
+    rec = {"name": "secrets-scan", "command": "sdlc secrets-scan", "exit_code": 1 if findings else 0, "allowlisted": True,
+           "started": now(), "files_scanned": scanned, "findings": findings, "output_tail": f"{scanned} files scanned, {len(findings)} findings"}
+    out = L.sdlc_dir(root) / "evidence" / f"{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-secrets-scan.json"
+    L.write_json(out, rec)
+    L.audit(root, "secrets_scan", findings=len(findings), scanned=scanned)
+    for f in findings:
+        print(f"FOUND {f['pattern']} in {f['file']}")
+    print(f"{scanned} files scanned, {len(findings)} findings; evidence: {out.relative_to(root)}")
+    sys.exit(1 if findings else 0)
+
+
+# ---------------------------------------------------------------------- report
+def read_audit(root: Path) -> list[dict]:
+    p = L.sdlc_dir(root) / "audit" / "audit.jsonl"
+    out = []
+    if p.is_file():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+    return out
+
+
+def build_report(root: Path) -> str:
+    proj = L.load_json(L.sdlc_dir(root) / "state" / "project.json", {})
+    tasks = L.load_tasks(root)
+    audit = read_audit(root)
+    ev = G.evaluate(root)
+    L_ = [f"# SDLC Execution Report — {proj.get('project_id')}", "",
+          f"Generated: {now()} · Profile: `{proj.get('profile')}`", "",
+          "## Quality gates", "", "| Gate | Status | Unmet criteria |", "| - | - | - |"]
+    for g in ev["gates"]:
+        unmet = ", ".join(c["id"] for c in g["criteria"] if c["status"] not in ("PASS", "WAIVED")) or "-"
+        L_.append(f"| {g['id']} {g['name']} | {g['status']} | {unmet} |")
+    L_ += ["", f"**Production ready: {'YES' if ev['production_ready'] else 'NO'}** (all mandatory gates must PASS, including human approval)", "",
+           "## Tasks", "", "| Task | Agent | Status | Started | Completed | Deliverables |", "| - | - | - | - | - | - |"]
+    for t in tasks:
+        h = t.get("history", [])
+        start = next((x["at"] for x in h if x["status"] == "IN_PROGRESS"), "-")
+        end = next((x["at"] for x in reversed(h) if x["status"] in ("COMPLETED", "FAILED")), "-")
+        L_.append(f"| {t['task_id']} {t['title']} | {t['agent']} | {t['status']} | {start} | {end} | {', '.join(t['deliverables']) or '-'} |")
+    sessions = sorted({e.get("session_id") for e in audit if e.get("session_id")})
+    L_ += ["", "## Agent executions (from audit log)", "", "| Agent | Start | Stop | Reported status |", "| - | - | - | - |"]
+    starts = {e["agent_id"]: e for e in audit if e["event"] == "subagent_start" and e.get("agent_id")}
+    for e in audit:
+        if e["event"] == "subagent_stop":
+            s = starts.get(e.get("agent_id"), {})
+            L_.append(f"| {e.get('agent')} | {s.get('ts', '-')} | {e['ts']} | {e.get('status')} |")
+    blocked = [e for e in audit if e["event"] in ("bash_deny", "bash_ask", "file_deny", "file_ask", "scope_deny", "stop_blocked")]
+    L_ += ["", "## Governance events", "", f"Sessions: {len(sessions)} · Policy denials/escalations: {len(blocked)}", ""]
+    for e in blocked[-20:]:
+        L_.append(f"- {e['ts']} `{e['event']}` rule={e.get('rule') or e.get('reason')} agent={e.get('agent')}")
+    ev_dir = L.sdlc_dir(root) / "evidence"
+    L_ += ["", "## Evidence files", ""]
+    for p in sorted(ev_dir.glob("*.json")) if ev_dir.is_dir() else []:
+        d = L.load_json(p, {})
+        L_.append(f"- `{p.relative_to(root)}` — {d.get('name')} exit={d.get('exit_code')}")
+    L_.append("")
+    return "\n".join(L_)
+
+
+def cmd_report(a):
+    root = root_dir()
+    require_init(root)
+    text = build_report(root)
+    if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(text, encoding="utf-8")
+        print(f"report written to {a.out}")
+    else:
+        print(text)
+
+
+def main():
+    L.utf8_stdio()
+    ap = argparse.ArgumentParser(prog="sdlc", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("init"); p.add_argument("--project", required=True); p.add_argument("--profile", default="java-enterprise"); p.set_defaults(f=cmd_init)
+    p = sub.add_parser("config"); p.add_argument("action", choices=["get", "set"]); p.add_argument("key"); p.add_argument("value", nargs="?"); p.set_defaults(f=cmd_config)
+    p = sub.add_parser("task"); p.add_argument("action", choices=["create", "update", "list", "ready", "show"]); p.add_argument("task_id", nargs="?")
+    p.add_argument("--title"); p.add_argument("--agent"); p.add_argument("--objective"); p.add_argument("--input")
+    p.add_argument("--deliverables"); p.add_argument("--depends"); p.add_argument("--constraints"); p.add_argument("--acceptance")
+    p.add_argument("--tools"); p.add_argument("--status"); p.add_argument("--note"); p.set_defaults(f=cmd_task)
+    p = sub.add_parser("gate"); p.add_argument("action", choices=["status", "check", "record", "approve", "waive"])
+    p.add_argument("gate", nargs="?"); p.add_argument("criterion", nargs="?")
+    p.add_argument("--status", choices=["pass", "fail"], default="pass"); p.add_argument("--evidence"); p.add_argument("--value", type=float)
+    p.add_argument("--note"); p.add_argument("--by"); p.add_argument("--through"); p.add_argument("-v", "--verbose", action="store_true"); p.set_defaults(f=cmd_gate)
+    p = sub.add_parser("evidence"); p.add_argument("action", choices=["record"]); p.add_argument("--name", required=True)
+    p.add_argument("--timeout", type=int, default=600); p.set_defaults(f=cmd_evidence)
+    p = sub.add_parser("secrets-scan"); p.add_argument("paths", nargs="*"); p.set_defaults(f=cmd_secrets_scan)
+    p = sub.add_parser("report"); p.add_argument("--out"); p.set_defaults(f=cmd_report)
+    argv = sys.argv[1:]
+    tail = []
+    if "--" in argv:  # everything after `--` is the command to run (evidence record)
+        i = argv.index("--")
+        argv, tail = argv[:i], argv[i + 1:]
+    a = ap.parse_args(argv)
+    a.command = tail
+    if a.cmd == "task":
+        if a.action == "create" and not (a.title and a.agent):
+            die("task create requires --title and --agent", 2)
+        if a.action in ("update", "show") and not a.task_id:
+            die("task id required", 2)
+        if a.action == "update" and not a.status:
+            die("--status required", 2)
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

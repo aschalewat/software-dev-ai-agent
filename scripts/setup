@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Set up the framework.
+
+  setup                      check prerequisites, create .claude/settings.local.json and .env from templates (never overwrites)
+  setup --install-into DIR   copy the framework into another project (never overwrites existing files; --dry-run to preview)
+"""
+import argparse, shutil, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PAYLOAD = [".claude", "config", "mcp", "scripts", "templates", "workflows", ".env.example", "CLAUDE.md"]
+SKIP = {"__pycache__", "settings.local.json"}
+
+
+def check():
+    ok = True
+    for tool, required in (("python3", True), ("git", True), ("claude", False), ("jq", False)):
+        found = shutil.which(tool)
+        print(f"{'OK  ' if found else ('FAIL' if required else 'WARN')} {tool}")
+        ok = ok and (found or not required)
+    return ok
+
+
+def install_into(target: Path, dry: bool):
+    if not target.is_dir():
+        sys.exit(f"target {target} is not a directory")
+    copied = skipped = 0
+    for item in PAYLOAD:
+        src = ROOT / item
+        files = [src] if src.is_file() else [p for p in src.rglob("*") if p.is_file()]
+        for f in files:
+            if any(part in SKIP for part in f.parts):
+                continue
+            dest = target / f.relative_to(ROOT)
+            if dest.exists():
+                skipped += 1
+                print(f"skip (exists)  {dest.relative_to(target)}")
+                continue
+            copied += 1
+            print(f"{'would copy' if dry else 'copy':<14} {dest.relative_to(target)}")
+            if not dry:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, dest)
+    print(f"\n{copied} {'would be ' if dry else ''}copied, {skipped} skipped. Existing CLAUDE.md/settings were not modified: merge manually if needed.")
+    print("Next: cd into the project, run `python3 scripts/sdlc init --project <id> --profile <profile>`, then `claude --agent software-engineering-orchestrator`.")
+
+
+def main():
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(); ap.add_argument("--install-into"); ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    if a.install_into:
+        return install_into(Path(a.install_into).resolve(), a.dry_run)
+    ok = check()
+    for src, dst in ((".claude/settings.local.json.example", ".claude/settings.local.json"), (".env.example", ".env")):
+        if not (ROOT / dst).exists():
+            shutil.copy(ROOT / src, ROOT / dst); print(f"created {dst} (git-ignored; edit locally, never commit)")
+        else:
+            print(f"kept existing {dst}")
+    print("\nNext: python3 scripts/validate-framework && python3 scripts/health-check")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

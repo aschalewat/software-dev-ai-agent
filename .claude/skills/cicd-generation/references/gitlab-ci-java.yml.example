@@ -1,0 +1,35 @@
+stages: [build, test, scan, deploy-staging, deploy-production]
+default:
+  image: maven:3.9-eclipse-temurin-17
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths: [.m2/repository]
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+build:
+  stage: build
+  script: [mvn -B -q package -DskipTests]
+  artifacts: {paths: [target/*.jar], expire_in: 1 week}
+unit-tests:
+  stage: test
+  script: [mvn -B verify]
+  artifacts:
+    when: always
+    reports: {junit: target/surefire-reports/TEST-*.xml}
+secret-scan:
+  stage: scan
+  image: python:3.12-slim
+  script: [python3 scripts/sdlc secrets-scan]
+dependency-check:
+  stage: scan
+  script: [mvn -B org.owasp:dependency-check-maven:check]
+deploy-staging:
+  stage: deploy-staging
+  rules: [{if: '$CI_COMMIT_BRANCH == "main"'}]
+  environment: staging
+  script: [echo "deploy to staging here"]
+deploy-production:
+  stage: deploy-production
+  rules: [{if: '$CI_COMMIT_BRANCH == "main"', when: manual}]
+  environment: production
+  script: [echo "manual approval required before this job runs"]
