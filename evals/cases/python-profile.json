@@ -1,0 +1,18 @@
+{
+  "id": "design-software-python-profile",
+  "source": "examples/requests/python-profile.md",
+  "entry_skill": "design-software",
+  "workflow": "workflows/complete-sdlc.md",
+  "profile": "python",
+  "expected_agents": ["business-analyst", "solution-architect", "database-architect", "api-architect", "code-review-agent", "security-engineer"],
+  "plan": [
+    {"title": "Requirements", "agent": "business-analyst", "depends": []},
+    {"title": "Architecture", "agent": "solution-architect", "depends": [1]},
+    {"title": "Database design", "agent": "database-architect", "depends": [2]},
+    {"title": "API design", "agent": "api-architect", "depends": [2]}
+  ],
+  "expected_ready_first": ["T-001"],
+  "expected_ready_after_1_2": ["T-003", "T-004"],
+  "rules_must_not_load": [".claude/rules/java.md", ".claude/rules/spring-boot.md"],
+  "sample_python_file": "app/main.py"
+}
