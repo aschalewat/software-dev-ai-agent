@@ -1,0 +1,17 @@
+{
+  "id": "build-software-library-loans",
+  "source": "examples/requests/library-loans-build-software.md",
+  "entry_skill": "build-software",
+  "workflow": "workflows/complete-sdlc.md",
+  "profile": "java-enterprise",
+  "expected_agents": ["business-analyst", "solution-architect", "database-architect", "api-architect", "software-developer", "testing-agent", "code-review-agent", "security-engineer", "performance-engineer", "devops-engineer", "documentation-agent", "qa-agent"],
+  "plan": [
+    {"title": "Requirements", "agent": "business-analyst", "depends": []},
+    {"title": "Architecture", "agent": "solution-architect", "depends": [1]},
+    {"title": "Database design", "agent": "database-architect", "depends": [2]},
+    {"title": "API design", "agent": "api-architect", "depends": [2]},
+    {"title": "Implementation", "agent": "software-developer", "depends": [3, 4]}
+  ],
+  "expected_ready_first": ["T-001"],
+  "expected_ready_after_1_2": ["T-003", "T-004"]
+}

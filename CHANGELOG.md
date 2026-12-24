@@ -7,6 +7,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 - Tests no longer use `git init -b` or `git branch --show-current` (older Git); evidence/test-on-stop runs map `python3` to `sys.executable` (Windows Store stub); `requirements-dev.txt` added; `validate-framework` now FAILs (with an install hint) when mandatory PyYAML is missing unless `--allow-missing-deps`.
 
 ### Added
+- Offline eval layer (`evals/`): golden cases from `examples/requests/`, deterministic routing/ledger checks, task-brief and reply-contract graders, optional LLM-judge rubric; `.github/workflows/ci.yml` runs `validate-framework` and the evals.
 - Orchestrator and 12 specialist subagents with least-privilege tools and per-agent write scopes.
 - 26 skills and 13 slash-command skills; 18 modular rules (stack-specific ones path-scoped).
 - Hooks for SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, SubagentStart/Stop, Stop, PreCompact, PostCompact, SessionEnd.
