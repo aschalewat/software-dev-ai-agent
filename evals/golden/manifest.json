@@ -1,0 +1,12 @@
+{
+  "replies": {
+    "good_reply.txt": true,
+    "bad_reply_no_block.txt": false,
+    "bad_reply_bad_status.txt": false,
+    "bad_reply_claims_without_evidence.txt": false
+  },
+  "briefs": {
+    "good_brief.txt": true,
+    "bad_brief_missing_fields.txt": false
+  }
+}

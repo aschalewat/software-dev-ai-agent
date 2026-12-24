@@ -1,0 +1,15 @@
+{
+  "id": "fix-defects-from-review",
+  "source": "examples/requests/bug-fix.md",
+  "entry_skill": "fix-defects",
+  "workflow": "workflows/bug-fixing.md",
+  "profile": "java-enterprise",
+  "expected_agents": ["software-developer", "testing-agent", "code-review-agent"],
+  "plan": [
+    {"title": "Fix F-001", "agent": "software-developer", "depends": []},
+    {"title": "Re-test", "agent": "testing-agent", "depends": [1]},
+    {"title": "Re-review", "agent": "code-review-agent", "depends": [2]}
+  ],
+  "expected_ready_first": ["T-001"],
+  "expected_ready_after_1_2": ["T-003"]
+}

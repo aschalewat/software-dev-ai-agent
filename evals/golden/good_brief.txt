@@ -1,0 +1,10 @@
+TASK_ID: T-001            PROJECT_ID: library-loans
+DESCRIPTION: Produce business requirements.
+OBJECTIVE: Approved requirements with acceptance criteria.
+INPUT_CONTEXT: docs/input/brief.md
+EXPECTED_DELIVERABLES: docs/requirements/business-requirements.md
+DEPENDENCIES: none
+CONSTRAINTS: write only docs/requirements/
+ACCEPTANCE_CRITERIA: every requirement testable
+REQUIRED_TOOLS: Read, Write
+STATUS: NOT_STARTED

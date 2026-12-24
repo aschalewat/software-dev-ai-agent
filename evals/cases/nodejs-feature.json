@@ -1,0 +1,16 @@
+{
+  "id": "implement-feature-nodejs",
+  "source": "examples/requests/nodejs-api.md",
+  "entry_skill": "implement-feature",
+  "workflow": "workflows/feature-development.md",
+  "profile": "nodejs",
+  "expected_agents": ["software-developer", "testing-agent", "code-review-agent", "security-engineer", "performance-engineer"],
+  "plan": [
+    {"title": "Implement soft-delete", "agent": "software-developer", "depends": []},
+    {"title": "Test", "agent": "testing-agent", "depends": [1]},
+    {"title": "Review", "agent": "code-review-agent", "depends": [2]},
+    {"title": "Security", "agent": "security-engineer", "depends": [2]}
+  ],
+  "expected_ready_first": ["T-001"],
+  "expected_ready_after_1_2": ["T-003", "T-004"]
+}
