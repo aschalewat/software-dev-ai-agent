@@ -26,7 +26,7 @@ class WorkflowTests(unittest.TestCase):
     def test_complete_sdlc_covers_all_twelve_phases_and_all_agents(self):
         text = (ROOT / "workflows/complete-sdlc.md").read_text(encoding="utf-8")
         for i in range(1, 13):
-            self.assertRegex(text, re.compile(rf"^\| {i} \|", re.M), f"phase {i}")
+            self.assertRegex(text, re.compile(rf"^\| {i}\s+\|", re.M), f"phase {i}")
         for a in AGENTS - {"software-engineering-orchestrator"}:
             self.assertIn(a, text, a)
 
