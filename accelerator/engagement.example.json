@@ -1,0 +1,36 @@
+{
+  "$schema": "./schema/engagement.schema.json",
+  "engagement": {
+    "id": "inventory-api",
+    "name": "Inventory API",
+    "description": "FastAPI inventory service with PostgreSQL for the warehouse team."
+  },
+  "stack": {
+    "profile": "python",
+    "commands": {"test": "python3 -m pytest", "lint": "ruff check ."}
+  },
+  "models": {
+    "default": "sonnet",
+    "agents": {"solution-architect": "opus", "security-engineer": "opus", "code-review-agent": "opus"}
+  },
+  "quality": {"coverage_line_pct": 85, "max_open_high_unaccepted": 0},
+  "git": {
+    "default_branch": "main",
+    "protected_branches": ["main", "release/*"],
+    "branch_prefixes": ["feature/", "fix/", "chore/", "claude/"],
+    "repositories": [{"name": "acme/inventory-api", "role": "service code"}],
+    "pull_request_notes": "Open PRs against main with the repository template; request review from the service owners."
+  },
+  "permissions": {"extra_allow": ["Bash(uv run pytest *)"]},
+  "hooks": {"format": true, "lint": false, "test_on_stop": false, "dry_run": false},
+  "mcp": {"enable": ["github", "sdlc-ledger"]},
+  "context": {
+    "domain_notes": "Stock levels are eventually consistent across warehouses; reservations must be idempotent.",
+    "glossary": {"SKU": "Stock keeping unit, unique per product variant."}
+  },
+  "evals": {
+    "request": "A FastAPI inventory service with PostgreSQL: stock levels, reservations and a low-stock report.",
+    "entry_skill": "design-software",
+    "sample_file": "app/main.py"
+  }
+}

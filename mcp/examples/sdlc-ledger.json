@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "sdlc-ledger": {
+      "command": "python3",
+      "args": ["${CLAUDE_PROJECT_DIR}/mcp/servers/sdlc-ledger/server.py"],
+      "env": {"SDLC_ROOT": "${CLAUDE_PROJECT_DIR}"}
+    }
+  }
+}
