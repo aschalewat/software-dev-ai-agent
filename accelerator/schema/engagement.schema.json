@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "engagement.schema.json",
+  "title": "Engagement configuration for the Multi-Agent Software Engineering accelerator",
+  "description": "One file describes one engagement. `scripts/accelerator init` renders a ready-to-use project from it. Only `engagement.id` and `stack.profile` are required; every other value falls back to the framework default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["engagement", "stack"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "engagement": {
+      "type": "object", "additionalProperties": false, "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,40}$", "description": "Project slug, used for `sdlc init --project`."},
+        "name": {"type": "string", "maxLength": 120},
+        "description": {"type": "string", "maxLength": 1000}
+      }
+    },
+    "stack": {
+      "type": "object", "additionalProperties": false, "required": ["profile"],
+      "properties": {
+        "profile": {"type": "string", "pattern": "^[a-z0-9-]+$", "description": "Name of a file in config/technology-profiles/ (without .yaml)."},
+        "commands": {
+          "type": "object", "additionalProperties": false,
+          "description": "Overrides for the profile's commands, stored with `sdlc config set` (must pass the command allow-list).",
+          "properties": {
+            "build": {"type": "string"}, "test": {"type": "string"}, "lint": {"type": "string"},
+            "format": {"type": "string"}, "dependency_audit": {"type": "string"}
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "default": {"type": "string", "pattern": "^(inherit|sonnet|opus|haiku|claude-[a-z0-9.\\-]+)$", "description": "Model for every specialist not listed in `agents`. The orchestrator keeps `inherit` unless listed."},
+        "agents": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^(inherit|sonnet|opus|haiku|claude-[a-z0-9.\\-]+)$"}, "description": "Per-agent model, keyed by agent file name."}
+      }
+    },
+    "quality": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "coverage_line_pct": {"type": "number", "minimum": 0, "maximum": 100},
+        "max_open_critical": {"const": 0, "description": "Fixed: Gate 5/6 require CRITICAL findings to be resolved."},
+        "max_open_high_unaccepted": {"type": "integer", "minimum": 0}
+      }
+    },
+    "git": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "default_branch": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+        "protected_branches": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[A-Za-z0-9._/*-]+$"}, "description": "Must include default_branch."},
+        "branch_prefixes": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z]+/$"}, "description": "Documented working-branch prefixes (guidance only; protected branches are what the hooks enforce)."},
+        "repositories": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"}, "role": {"type": "string", "maxLength": 200}}}},
+        "pull_request_notes": {"type": "string", "maxLength": 1000, "description": "Free-text PR conventions (template, attribution, reviewers) written into the engagement rule."}
+      }
+    },
+    "permissions": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "extra_allow": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_]+\\(.+\\)$"}, "description": "Extra scoped allow rules. Bare tool names and wildcards are rejected."},
+        "extra_deny": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_]+(\\(.+\\))?$"}}
+      }
+    },
+    "hooks": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "format": {"type": "boolean"}, "lint": {"type": "boolean"}, "test_on_stop": {"type": "boolean"}, "dry_run": {"type": "boolean"}
+      }
+    },
+    "mcp": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enable": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9-]+$"}, "description": "Names from mcp/registry.yaml to write into .mcp.json. All are off by default."}
+      }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "domain_notes": {"type": "string", "maxLength": 4000},
+        "glossary": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 400}}
+      }
+    },
+    "evals": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "request": {"type": "string", "maxLength": 2000, "description": "Representative request used for the generated example and eval case."},
+        "entry_skill": {"type": "string", "pattern": "^[a-z-]+$"},
+        "expected_agents": {"type": "array", "items": {"type": "string", "pattern": "^[a-z-]+$"}},
+        "sample_file": {"type": "string", "description": "A source file path of the target stack. When set for a non-Java profile, the eval asserts Java rules stay unloaded for it."},
+        "plan": {
+          "type": "array", "minItems": 2,
+          "items": {"type": "object", "additionalProperties": false, "required": ["title", "agent", "depends"],
+                    "properties": {"title": {"type": "string"}, "agent": {"type": "string"}, "depends": {"type": "array", "items": {"type": "integer", "minimum": 1}}}}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "multi-agent-sdlc-accelerator",
+  "description": "Asset set rendered by scripts/accelerator init. `payload` is copied (never overwriting); `exclude` is framework-development material that an engagement does not need.",
+  "payload": [".claude", "config", "mcp", "scripts", "templates", "workflows", "docs", "evals", "tests", "examples",
+              ".github/workflows/ci.yml", ".env.example", ".gitignore", ".gitattributes", "requirements-dev.txt",
+              "CLAUDE.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE"],
+  "exclude": ["scripts/accelerator", "tests/accelerator", "docs/accelerator", "evals/cases", "examples/requests", "examples/sample-execution-report.md"],
+  "never_copy": ["settings.local.json", "__pycache__", ".sdlc", ".git"],
+  "assets": [
+    {"id": "agent-template", "paths": [".claude/agents", ".claude/skills", ".claude/rules", ".claude/hooks", ".claude/settings.json", "CLAUDE.md", "workflows"],
+     "parameters": ["models.*", "permissions.*", "hooks.*", "git.protected_branches", "context.*", "git.*"]},
+    {"id": "technology-profiles", "paths": ["config/technology-profiles"], "parameters": ["stack.profile", "stack.commands.*"]},
+    {"id": "quality-gates", "paths": ["config/quality-gates/default.json"], "parameters": ["quality.*"]},
+    {"id": "mcp-servers", "paths": ["mcp/registry.yaml", "mcp/examples", "mcp/servers/sdlc-ledger"], "parameters": ["mcp.enable"]},
+    {"id": "eval-suite", "paths": ["evals", "examples/requests"], "parameters": ["evals.*", "stack.profile"]},
+    {"id": "framework-tests", "paths": ["tests", "scripts/validate-framework"], "parameters": []}
+  ]
+}

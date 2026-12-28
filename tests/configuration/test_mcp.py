@@ -61,7 +61,7 @@ class McpTests(unittest.TestCase):
 
     def test_unverified_entries_are_labelled(self):
         for s in self.reg()["servers"]:
-            self.assertIn(s["verification"], ("vendor-readme", "unverified"))
+            self.assertIn(s["verification"], ("vendor-readme", "unverified", "in-repo-tested"))
 
 
 class McpClaudeCodeIntegration(unittest.TestCase):

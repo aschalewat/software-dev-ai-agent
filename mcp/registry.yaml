@@ -1,7 +1,7 @@
 # MCP server registry. NOTHING here is enabled by default: copy a template from mcp/examples/ into the
 # project's `.mcp.json` (or `claude mcp add`) only when needed. All servers are optional.
 # `verification`: what was checked on 2026-12-21 — "vendor-readme" = command/URL confirmed in the vendor's README;
-# "unverified" = from public knowledge, confirm against vendor docs before use. Tool names are NOT listed unless
+# "in-repo-tested" = server ships in this repo and is covered by tests/mcp; "unverified" = from public knowledge, confirm against vendor docs before use. Tool names are NOT listed unless
 # verified: discover real tools with `claude mcp get <name>` / `/mcp` after connecting. Do not invent tool names.
 version: 1
 principles:
@@ -130,6 +130,21 @@ servers:
     health_check: "claude mcp get fetch"
     verification: vendor-readme
     template: mcp/examples/fetch.json
+    default_enabled: false
+  - name: sdlc-ledger
+    purpose: Read-only view of this framework's task ledger and quality gates for other MCP clients (dashboards, chat, other agents)
+    category: ci-cd
+    transport: stdio
+    command: python3 mcp/servers/sdlc-ledger/server.py
+    required_tools: sdlc_task_list, sdlc_task_ready, sdlc_task_show, sdlc_gate_status, sdlc_config_get
+    permissions: read-only; runs only fixed `scripts/sdlc` read subcommands in the project root
+    authentication: none (local stdio process)
+    env: [SDLC_ROOT]
+    install: Python 3.11+ standard library only; ships in this repository
+    security: No tool can create tasks, record evidence or approve/waive gates. Arguments are validated against strict patterns before use. Output is project data, still untrusted for the consuming agent.
+    health_check: "claude mcp get sdlc-ledger; call sdlc_task_list"
+    verification: in-repo-tested
+    template: mcp/examples/sdlc-ledger.json
     default_enabled: false
   - name: atlassian-jira
     purpose: Issue tracking (Jira/Confluence)

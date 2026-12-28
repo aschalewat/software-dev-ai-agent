@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Accelerator bootstrap: render a ready-to-use engagement project from this framework and one config file.
+
+  accelerator params                       list every parameter with its type and default
+  accelerator validate CONFIG              validate CONFIG against accelerator/schema/engagement.schema.json + semantic checks
+  accelerator init CONFIG --target DIR     render the engagement into DIR (never overwrites existing files)
+                  [--dry-run]              show what would be written
+
+Standard library only. Exit codes: 0 ok, 1 invalid configuration or failed step, 2 usage error.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMA = ROOT / "accelerator" / "schema" / "engagement.schema.json"
+MANIFEST = ROOT / "accelerator" / "manifest.json"
+ORCHESTRATOR = "software-engineering-orchestrator"
+DEFAULT_AGENTS = ["business-analyst", "solution-architect", "database-architect", "api-architect", "software-developer",
+                  "testing-agent", "code-review-agent", "security-engineer", "performance-engineer", "devops-engineer",
+                  "documentation-agent", "qa-agent"]
+DEFAULT_PLAN = [
+    {"title": "Requirements", "agent": "business-analyst", "depends": []},
+    {"title": "Architecture", "agent": "solution-architect", "depends": [1]},
+    {"title": "Database design", "agent": "database-architect", "depends": [2]},
+    {"title": "API design", "agent": "api-architect", "depends": [2]},
+    {"title": "Implementation", "agent": "software-developer", "depends": [3, 4]},
+]
+FORBIDDEN_ALLOW = {"Bash", "Bash(*)", "Write", "Write(*)", "Edit", "Edit(*)", "*"}
+
+
+# ---------------------------------------------------------------- validation
+def _type_ok(value, expected: str) -> bool:
+    return {"object": isinstance(value, dict), "array": isinstance(value, list), "string": isinstance(value, str),
+            "boolean": isinstance(value, bool), "integer": isinstance(value, int) and not isinstance(value, bool),
+            "number": isinstance(value, (int, float)) and not isinstance(value, bool)}[expected]
+
+
+def schema_errors(value, schema: dict, path: str = "$") -> list[str]:
+    """Validate against the JSON Schema subset used by engagement.schema.json."""
+    errs: list[str] = []
+    if "const" in schema and value != schema["const"]:
+        return [f"{path}: must equal {schema['const']!r}"]
+    if "type" in schema and not _type_ok(value, schema["type"]):
+        return [f"{path}: expected {schema['type']}, got {type(value).__name__}"]
+    if isinstance(value, str):
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            errs.append(f"{path}: {value!r} does not match {schema['pattern']}")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errs.append(f"{path}: longer than {schema['maxLength']} characters")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in schema and value < schema["minimum"]:
+            errs.append(f"{path}: {value} < minimum {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            errs.append(f"{path}: {value} > maximum {schema['maximum']}")
+    if isinstance(value, list):
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            errs.append(f"{path}: needs at least {schema['minItems']} item(s)")
+        for i, item in enumerate(value):
+            if "items" in schema:
+                errs += schema_errors(item, schema["items"], f"{path}[{i}]")
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        for req in schema.get("required", []):
+            if req not in value:
+                errs.append(f"{path}: missing required property '{req}'")
+        for key, item in value.items():
+            if key in props:
+                errs += schema_errors(item, props[key], f"{path}.{key}")
+            elif isinstance(schema.get("additionalProperties"), dict):
+                errs += schema_errors(item, schema["additionalProperties"], f"{path}.{key}")
+            elif schema.get("additionalProperties") is False:
+                errs.append(f"{path}: unknown property '{key}'")
+    return errs
+
+
+def registry() -> dict[str, str | None]:
+    """name -> template path from mcp/registry.yaml (regex, so PyYAML is not required)."""
+    out: dict[str, str | None] = {}
+    name = None
+    for line in (ROOT / "mcp" / "registry.yaml").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^  - name: (\S+)", line)
+        if m:
+            name = m.group(1)
+            out[name] = None
+            continue
+        m = re.match(r"^    template: (\S+)", line)
+        if m and name:
+            out[name] = m.group(1)
+    return out
+
+
+def semantic_errors(cfg: dict) -> list[str]:
+    errs: list[str] = []
+    profile = cfg["stack"]["profile"]
+    if not (ROOT / "config" / "technology-profiles" / f"{profile}.yaml").is_file():
+        have = sorted(p.stem for p in (ROOT / "config" / "technology-profiles").glob("*.yaml"))
+        errs.append(f"stack.profile: unknown profile '{profile}' (available: {', '.join(have)})")
+    agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}
+    for a in cfg.get("models", {}).get("agents", {}):
+        if a not in agents:
+            errs.append(f"models.agents: unknown agent '{a}'")
+    git = cfg.get("git", {})
+    default_branch = git.get("default_branch", "main")
+    if "protected_branches" in git and default_branch not in git["protected_branches"]:
+        errs.append(f"git.protected_branches must include the default branch '{default_branch}'")
+    for rule in cfg.get("permissions", {}).get("extra_allow", []):
+        if rule in FORBIDDEN_ALLOW or re.fullmatch(r"[A-Za-z_]+\(\*+\)", rule):
+            errs.append(f"permissions.extra_allow: '{rule}' is too broad; scope it to specific commands or paths")
+    known = registry()
+    for s in cfg.get("mcp", {}).get("enable", []):
+        if s not in known:
+            errs.append(f"mcp.enable: unknown server '{s}' (see mcp/registry.yaml)")
+        elif not known[s]:
+            errs.append(f"mcp.enable: server '{s}' has no template in the registry")
+    ev = cfg.get("evals", {})
+    if ev.get("entry_skill") and not (ROOT / ".claude" / "skills" / ev["entry_skill"] / "SKILL.md").is_file():
+        errs.append(f"evals.entry_skill: unknown skill '{ev['entry_skill']}'")
+    for a in ev.get("expected_agents", []):
+        if a not in agents:
+            errs.append(f"evals.expected_agents: unknown agent '{a}'")
+    for i, step in enumerate(ev.get("plan", []), 1):
+        if step["agent"] not in agents:
+            errs.append(f"evals.plan[{i}]: unknown agent '{step['agent']}'")
+        if any(d >= i for d in step["depends"]):
+            errs.append(f"evals.plan[{i}]: may depend only on earlier steps")
+    if ev.get("plan") and ev["plan"][0]["depends"]:
+        errs.append("evals.plan[1]: the first step cannot have dependencies")
+    if ev.get("plan") and len(ev["plan"]) >= 2 and ev["plan"][1]["depends"] != [1]:
+        errs.append("evals.plan[2]: the eval completes T-001 then T-002, so step 2 must depend on step 1 only")
+    return errs
+
+
+def load_config(path: Path) -> dict:
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        sys.exit(f"cannot read {path}: {exc}")
+    if not isinstance(cfg, dict):
+        sys.exit(f"{path}: top level must be a JSON object")
+    return cfg
+
+
+def check_config(cfg: dict) -> list[str]:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    errs = schema_errors(cfg, schema)
+    return errs if errs else semantic_errors(cfg)
+
+
+# ---------------------------------------------------------------- rendering helpers
+def set_model(text: str, model: str) -> str:
+    end = text.index("\n---", 4)
+    head, rest = text[:end], text[end:]
+    if re.search(r"(?m)^model:.*$", head):
+        head = re.sub(r"(?m)^model:.*$", f"model: {model}", head, count=1)
+    else:
+        head += f"\nmodel: {model}"
+    return head + rest
+
+
+def patch_settings(path: Path, cfg: dict) -> None:
+    s = json.loads(path.read_text(encoding="utf-8"))
+    env, hooks = s.setdefault("env", {}), cfg.get("hooks", {})
+    for key, var in (("format", "SDLC_HOOK_FORMAT"), ("lint", "SDLC_HOOK_LINT"), ("test_on_stop", "SDLC_HOOK_TEST_ON_STOP"), ("dry_run", "SDLC_HOOKS_DRY_RUN")):
+        if key in hooks:
+            env[var] = "1" if hooks[key] else "0"
+    if "protected_branches" in cfg.get("git", {}):
+        env["SDLC_PROTECTED_BRANCHES"] = ",".join(cfg["git"]["protected_branches"])
+    perms = s.setdefault("permissions", {})
+    for key, target in (("extra_allow", "allow"), ("extra_deny", "deny")):
+        merged = perms.setdefault(target, [])
+        merged += [r for r in cfg.get("permissions", {}).get(key, []) if r not in merged]
+    path.write_text(json.dumps(s, indent=2) + "\n", encoding="utf-8")
+
+
+def patch_gates(path: Path, quality: dict) -> None:
+    g = json.loads(path.read_text(encoding="utf-8"))
+    g["thresholds"].update({k: v for k, v in quality.items()})
+    path.write_text(json.dumps(g, indent=2) + "\n", encoding="utf-8")
+
+
+def engagement_rule(cfg: dict) -> str:
+    eng, git, ctx = cfg["engagement"], cfg.get("git", {}), cfg.get("context", {})
+    lines = [f"# Engagement: {eng.get('name') or eng['id']}", "",
+             "Engagement-specific facts. They add to, and never relax, the always-on rules.", ""]
+    if eng.get("description"):
+        lines += [eng["description"], ""]
+    lines += [f"- Project id: `{eng['id']}` · technology profile: `{cfg['stack']['profile']}`"]
+    if git.get("default_branch"):
+        lines.append(f"- Default branch: `{git['default_branch']}` (protected: {', '.join(f'`{b}`' for b in git.get('protected_branches', [git['default_branch']]))})")
+    if git.get("branch_prefixes"):
+        lines.append(f"- Working branch prefixes: {', '.join(f'`{p}`' for p in git['branch_prefixes'])}")
+    for repo in git.get("repositories", []):
+        lines.append(f"- Repository `{repo['name']}`" + (f": {repo['role']}" if repo.get("role") else ""))
+    if git.get("pull_request_notes"):
+        lines += ["", "## Pull requests", git["pull_request_notes"]]
+    if ctx.get("domain_notes"):
+        lines += ["", "## Domain notes", ctx["domain_notes"]]
+    if ctx.get("glossary"):
+        lines += ["", "## Glossary"] + [f"- **{t}**: {d}" for t, d in sorted(ctx["glossary"].items())]
+    return "\n".join(lines) + "\n"
+
+
+def eval_case(cfg: dict) -> tuple[dict, str]:
+    eng, ev = cfg["engagement"], cfg.get("evals", {})
+    skill = ev.get("entry_skill", "build-software")
+    plan = ev.get("plan", DEFAULT_PLAN)
+    first = [f"T-{i:03d}" for i, s in enumerate(plan, 1) if not s["depends"]]
+    after = [f"T-{i:03d}" for i, s in enumerate(plan, 1) if i > 2 and set(s["depends"]) <= {1, 2}]
+    case = {"id": f"{skill}-{eng['id']}", "source": f"examples/requests/{eng['id']}.md", "entry_skill": skill,
+            "workflow": "workflows/complete-sdlc.md", "profile": cfg["stack"]["profile"],
+            "expected_agents": ev.get("expected_agents", DEFAULT_AGENTS), "plan": plan,
+            "expected_ready_first": first, "expected_ready_after_1_2": after}
+    if ev.get("sample_file") and not cfg["stack"]["profile"].startswith("java"):
+        case["rules_must_not_load"] = [".claude/rules/java.md", ".claude/rules/spring-boot.md"]
+        case["sample_python_file"] = ev["sample_file"]
+    request = ev.get("request") or eng.get("description") or eng.get("name") or eng["id"]
+    md = (f"# Example: {eng.get('name') or eng['id']}\n```text\n"
+          f"python3 scripts/sdlc init --project {eng['id']} --profile {cfg['stack']['profile']}\n"
+          f"claude --agent {ORCHESTRATOR}\n> /{skill} {' '.join(request.split())}\n```\n")
+    return case, md
+
+
+# ---------------------------------------------------------------- init
+def payload_files(manifest: dict) -> list[Path]:
+    exclude = [ROOT / e for e in manifest["exclude"]]
+    files: list[Path] = []
+    for item in manifest["payload"]:
+        src = ROOT / item
+        if not src.exists():
+            raise SystemExit(f"manifest payload entry missing: {item}")
+        for f in ([src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file())):
+            rel_parts = f.relative_to(ROOT).parts
+            if any(part in manifest["never_copy"] for part in rel_parts) or f.suffix == ".pyc":
+                continue
+            if any(f == e or e in f.parents for e in exclude):
+                continue
+            files.append(f)
+    return files
+
+
+def cmd_init(a) -> int:
+    cfg = load_config(Path(a.config))
+    errs = check_config(cfg)
+    if errs:
+        print("invalid configuration:", *errs, sep="\n  - ", file=sys.stderr)
+        return 1
+    target = Path(a.target).resolve()
+    if target == ROOT or ROOT in target.parents:
+        print("target must be outside the framework repository", file=sys.stderr)
+        return 2
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    written: set[str] = set()
+    skipped = 0
+
+    def put(rel: str, writer) -> None:
+        nonlocal skipped
+        dest = target / rel
+        if dest.exists():
+            skipped += 1
+            print(f"skip (exists)  {rel}")
+            return
+        print(f"{'would write' if a.dry_run else 'write':<14} {rel}")
+        written.add(rel)
+        if not a.dry_run:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            writer(dest)
+
+    for f in payload_files(manifest):
+        put(f.relative_to(ROOT).as_posix(), lambda d, f=f: shutil.copy2(f, d))
+    case, request_md = eval_case(cfg)
+    put(f"evals/cases/{cfg['engagement']['id']}.json", lambda d: d.write_text(json.dumps(case, indent=2) + "\n", encoding="utf-8"))
+    put(f"examples/requests/{cfg['engagement']['id']}.md", lambda d: d.write_text(request_md, encoding="utf-8"))
+    put(".claude/rules/engagement.md", lambda d: d.write_text(engagement_rule(cfg), encoding="utf-8"))
+    put("engagement.json", lambda d: d.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8"))
+    readme = (f"# {cfg['engagement'].get('name') or cfg['engagement']['id']}\n\n"
+              f"Engagement project rendered from the multi-agent SDLC accelerator (`engagement.json`).\n\n"
+              f"```bash\npython3 scripts/validate-framework\nclaude --agent {ORCHESTRATOR}\n```\n\n"
+              "Framework documentation is in `docs/`. Engagement facts are in `.claude/rules/engagement.md`.\n")
+    put("README.md", lambda d: d.write_text(readme, encoding="utf-8"))
+    put("CHANGELOG.md", lambda d: d.write_text("# Changelog\n\n## Unreleased\n- Initial project rendered from the accelerator.\n", encoding="utf-8"))
+
+    enabled = cfg.get("mcp", {}).get("enable", [])
+    if enabled:
+        def write_mcp(d: Path) -> None:
+            servers: dict = {}
+            for name in enabled:
+                servers.update(json.loads((ROOT / registry()[name]).read_text(encoding="utf-8"))["mcpServers"])
+            d.write_text(json.dumps({"mcpServers": servers}, indent=2) + "\n", encoding="utf-8")
+        put(".mcp.json", write_mcp)
+
+    if not a.dry_run:
+        models = cfg.get("models", {})
+        for agent in sorted((target / ".claude" / "agents").glob("*.md")):
+            rel = agent.relative_to(target).as_posix()
+            model = models.get("agents", {}).get(agent.stem) or (models.get("default") if agent.stem != ORCHESTRATOR else None)
+            if rel in written and model:
+                agent.write_text(set_model(agent.read_text(encoding="utf-8"), model), encoding="utf-8")
+        if ".claude/settings.json" in written:
+            patch_settings(target / ".claude" / "settings.json", cfg)
+        if "config/quality-gates/default.json" in written and cfg.get("quality"):
+            patch_gates(target / "config" / "quality-gates" / "default.json", cfg["quality"])
+        if not (target / ".sdlc" / "state" / "project.json").exists():
+            env = {**os.environ, "SDLC_ROOT": str(target), "CLAUDE_PROJECT_DIR": str(target)}
+            sdlc = [sys.executable, str(target / "scripts" / "sdlc")]
+            steps = [["init", "--project", cfg["engagement"]["id"], "--profile", cfg["stack"]["profile"]]]
+            steps += [["config", "set", f"commands.{k}", v] for k, v in cfg["stack"].get("commands", {}).items()]
+            for step in steps:
+                r = subprocess.run([*sdlc, *step], capture_output=True, text=True, env=env, cwd=target, timeout=120)
+                if r.returncode:
+                    print(f"sdlc {' '.join(step[:2])} failed: {(r.stderr or r.stdout).strip()}", file=sys.stderr)
+                    return 1
+    print(f"\n{len(written)} {'would be ' if a.dry_run else ''}written, {skipped} skipped (existing files are never overwritten).")
+    if not a.dry_run:
+        print(f"Next: cd {target} && python3 scripts/validate-framework && claude --agent {ORCHESTRATOR}")
+    return 0
+
+
+def cmd_validate(a) -> int:
+    errs = check_config(load_config(Path(a.config)))
+    if errs:
+        print("invalid configuration:", *errs, sep="\n  - ", file=sys.stderr)
+        return 1
+    print("configuration is valid")
+    return 0
+
+
+def cmd_params(_a) -> int:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+
+    def walk(node: dict, path: str, required: bool) -> None:
+        for key, sub in node.get("properties", {}).items():
+            if key == "$schema":
+                continue
+            p = f"{path}.{key}" if path else key
+            if sub.get("type") == "object" and "properties" in sub:
+                walk(sub, p, key in node.get("required", []))
+            else:
+                kind = sub.get("type") or ("const " + json.dumps(sub["const"]))
+                print(f"{p:<34} {kind:<10} {'required' if key in node.get('required', []) and required else 'optional'}  {sub.get('description', '')}")
+    walk(schema, "", True)
+    return 0
+
+
+def main() -> int:
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("params").set_defaults(f=cmd_params)
+    p = sub.add_parser("validate"); p.add_argument("config"); p.set_defaults(f=cmd_validate)
+    p = sub.add_parser("init"); p.add_argument("config"); p.add_argument("--target", required=True); p.add_argument("--dry-run", action="store_true"); p.set_defaults(f=cmd_init)
+    a = ap.parse_args()
+    return a.f(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

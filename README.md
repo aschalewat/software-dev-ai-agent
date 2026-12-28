@@ -39,6 +39,7 @@ Use it in your own project: `python3 scripts/setup --install-into /path/to/proje
 | `workflows/` | complete SDLC, feature, bug-fix, review, release |
 | `scripts/` | `sdlc` (tasks, gates, evidence, report), `validate-framework`, `setup`, `health-check`, `diagnostics` |
 | `tests/` | independent framework tests |
+| `accelerator/` | reuse the framework for a new engagement: parameter schema, bootstrap, read-only MCP server ([guide](accelerator/README.md), [insights](docs/accelerator/insights.md)) |
 
 ## Honest status
 See [maturity assessment](docs/operations/maturity-assessment.md) and [known limitations](docs/operations/known-limitations.md).
